@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ten Box Board</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: game table, quick one-handed play
+   IDEA: a felt score sheet — four player rows, ten numbered boxes, take-buttons under each column
+   PICTURE: the board itself
+   COLOUR and TYPE: teal felt, white boxes, chips coral 3 / sun 2 / sky 1; Rubik
+   LAYOUT: title, seat picker, board (scrolls sideways if narrow), my chip tray, totals */
+:root{color-scheme:dark;--bg:#0e4a52;--felt:#0b3d44;--ink:#f4fbfb;--card:#fff;--c3:#ff6b4a;--c2:#ffc83d;--c1:#6cc7ff;--sel:#fff;--mine:#ffc83d}
+html,body{background:var(--bg)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:16px max(2.5vw,8px) 32px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:clamp(24px,7vw,34px);line-height:1.05;margin:4px 0 0;font-weight:800;text-align:center}
+.conn{text-align:center;font-size:13px;opacity:.75}
+.conn.off{color:var(--c2);opacity:1}
+.seats{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.seats .lab{width:100%;text-align:center;font-size:14px;opacity:.8}
+.seat{appearance:none;touch-action:manipulation;border:2px solid rgba(255,255,255,.35);background:transparent;color:var(--ink);font:600 15px Rubik,sans-serif;border-radius:999px;min-height:44px;padding:6px 14px;cursor:pointer;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat.on{background:var(--mine);color:#1b1b1b;border-color:var(--mine)}
+.table{background:var(--felt);border-radius:18px;padding:8px;overflow-x:auto;box-shadow:0 12px 30px rgba(0,0,0,.25)}
+.grid{display:grid;grid-template-columns:clamp(52px,16vw,110px) repeat(10,minmax(22px,1fr));gap:3px}
+.hd{text-align:center;font-weight:700;font-size:14px;opacity:.8;padding-bottom:2px}
+.name{width:100%;min-height:40px;border-radius:8px;border:2px solid transparent;background:rgba(255,255,255,.12);color:var(--ink);font:600 16px Rubik,sans-serif;padding:4px 5px;text-overflow:ellipsis}
+.name:disabled{opacity:1;-webkit-text-fill-color:var(--ink)}
+.name.mine{border-color:var(--mine)}
+.name:focus{outline:none;border-color:var(--sel)}
+.box{appearance:none;touch-action:manipulation;border:none;padding:0;min-height:40px;border-radius:7px;background:var(--card);color:#1b1b1b;font:800 clamp(15px,4.5vw,20px)/1 Rubik,sans-serif;box-shadow:0 2px 0 rgba(0,0,0,.22);cursor:default}
+.box.mine{cursor:pointer;outline:2px solid rgba(255,200,61,.55);outline-offset:-2px}
+.box.active{outline:3px solid var(--sel);outline-offset:1px}
+.box.v3{background:var(--c3)}.box.v2{background:var(--c2)}.box.v1{background:var(--c1)}
+.box.done{opacity:.45}
+.take{appearance:none;touch-action:manipulation;border:2px solid rgba(255,255,255,.55);background:transparent;color:var(--ink);font:700 clamp(9px,2.6vw,12px) Rubik,sans-serif;min-height:44px;border-radius:7px;padding:0;cursor:pointer}
+.take.arm{background:var(--sel);color:#0b3d44}
+.take.gone{border:none;font-weight:600;opacity:.75;cursor:default;font-size:10px;line-height:1.15;overflow:hidden}
+.tray{display:flex;flex-direction:column;gap:8px}
+.tray .note{text-align:center;font-size:14px;opacity:.8}
+.group{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.14);border-radius:14px;padding:6px 12px}
+.group .lab{width:5.2em;font-size:14px;opacity:.85;flex:none}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{appearance:none;touch-action:manipulation;border:none;width:42px;height:42px;border-radius:50%;font:800 20px/1 Rubik,sans-serif;color:#1b1b1b;cursor:pointer;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.chip:disabled{opacity:.18;box-shadow:none;cursor:default}
+.chip.picked{outline:3px solid var(--sel);outline-offset:3px;transform:translateY(-3px)}
+.chip.v3{background:var(--c3)}.chip.v2{background:var(--c2)}.chip.v1{background:var(--c1)}
+.totals{background:var(--felt);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:center}
+.totals h2{margin:0;font-size:18px}
+.trow{display:flex;justify-content:space-between;width:100%;max-width:320px;font-size:17px}
+.trow b{font-variant-numeric:tabular-nums}
+.btn{appearance:none;touch-action:manipulation;border:2px solid rgba(255,255,255,.5);background:transparent;color:var(--ink);font:600 15px Rubik,sans-serif;padding:8px 16px;border-radius:999px;min-height:44px;cursor:pointer}
+.btn.arm{background:var(--sel);color:#0b3d44}
+.row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.help{font-size:13px;opacity:.7;text-align:center;margin:0}
+button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Ten Box Board</h1>
+  <div class="conn" id="conn">Connecting…</div>
+  <div class="seats" id="seats"></div>
+  <div class="table"><div class="grid" id="grid"></div></div>
+  <div class="tray" id="tray"></div>
+  <div class="totals" id="totals"></div>
+  <div class="row"><button class="btn" id="reset" type="button">New game (clears board)</button></div>
+  <p class="help">Pick your row, type your name, then tap a number and a box in your row (or box first). Tap a box again to take its number back. "Take" claims that whole column for you — tap twice to confirm.</p>
+</main>
+
+<!-- Firebase (only used when FIREBASE_CONFIG below is filled in) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+// ===== Paste your Firebase settings here (replace null) =====
+const FIREBASE_CONFIG = null;
+// ============================================================
+(function(){
+"use strict";
+const ROWS=4,COLS=10,POOL={3:4,2:3,1:3};
+const conn=document.getElementById('conn');
+try{
+let raw={}, seat=null, picked=null, activeBox=null, armTake=null, armTimer=null, armReset=false;
+try{const s=parseInt(localStorage.getItem('tbb-seat'),10);if(s>=0&&s<ROWS)seat=s}catch(e){}
+
+// ---- storage layer: Firebase if configured, otherwise this phone only ----
+let db=null;
+if(FIREBASE_CONFIG && window.firebase){
+  firebase.initializeApp(FIREBASE_CONFIG);
+  db=firebase.database().ref('board');
+  db.on('value',s=>{raw=s.val()||{};render()});
+  firebase.database().ref('.info/connected').on('value',s=>{
+    conn.textContent=s.val()?'Live — everyone with this link sees the same board':'Reconnecting…';conn.className='conn'+(s.val()?'':' off')});
+}else{
+  try{raw=JSON.parse(localStorage.getItem('tbb-local'))||{}}catch(e){raw={}}
+  conn.textContent='Not connected yet — works on this phone only';conn.className='conn off';
+}
+const saveLocal=()=>{try{localStorage.setItem('tbb-local',JSON.stringify(raw))}catch(e){}};
+const setAt=(path,val)=>{
+  if(db){db.child(path).set(val==null?null:val);return}
+  const k=path.split('/');let o=raw;
+  for(let i=0;i<k.length-1;i++){if(typeof o[k[i]]!=='object'||!o[k[i]])o[k[i]]={};o=o[k[i]]}
+  if(val==null)delete o[k[k.length-1]];else o[k[k.length-1]]=val;
+  saveLocal();render();
+};
+const claimCol=(c,claim)=>{
+  if(db){db.child('claims/c'+c).transaction(cur=>cur?undefined:claim);return}
+  if(!(raw.claims&&raw.claims['c'+c]))setAt('claims/c'+c,claim);
+};
+const wipe=()=>{if(db)db.set(null);else{raw={};saveLocal();render()}};
+
+// ---- reading state ----
+const nameOf=r=>((raw.names||{})['r'+r]||'');
+const label=r=>nameOf(r)||('Row '+(r+1));
+const cell=(r,c)=>{const v=((raw.cells||{})['r'+r]||{})['c'+c];return v===1||v===2||v===3?v:0};
+const claim=c=>(raw.claims||{})['c'+c]||null;
+const left=(r,v)=>{let n=POOL[v];for(let c=0;c<COLS;c++)if(cell(r,c)===v)n--;return n};
+const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
+const grid=document.getElementById('grid'),seatsEl=document.getElementById('seats'),tray=document.getElementById('tray'),totals=document.getElementById('totals');
+
+// build grid skeleton once (so name inputs keep focus while others update)
+let h='<div></div>';for(let c=0;c<COLS;c++)h+=`<div class="hd">${c+1}</div>`;
+for(let r=0;r<ROWS;r++){h+=`<input class="name" data-r="${r}" maxlength="14" placeholder="Name" autocomplete="off">`;for(let c=0;c<COLS;c++)h+=`<button type="button" class="box" data-r="${r}" data-c="${c}"></button>`}
+h+='<div></div>';for(let c=0;c<COLS;c++)h+=`<button type="button" class="take" data-c="${c}">Take</button>`;
+grid.innerHTML=h;
+const inputs=[...grid.querySelectorAll('.name')],boxes=[...grid.querySelectorAll('.box')],takes=[...grid.querySelectorAll('.take')];
+
+function render(){
+  seatsEl.innerHTML='<div class="lab">Which row are you?</div>'+[0,1,2,3].map(r=>`<button type="button" class="seat ${seat===r?'on':''}" data-r="${r}">${esc(label(r))}</button>`).join('');
+  inputs.forEach(inp=>{const r=+inp.dataset.r;if(document.activeElement!==inp)inp.value=nameOf(r);inp.disabled=seat!==r;inp.classList.toggle('mine',seat===r)});
+  boxes.forEach(b=>{const r=+b.dataset.r,c=+b.dataset.c,v=cell(r,c),done=!!claim(c);
+    b.textContent=v||'';b.className='box'+(v?' v'+v:'')+(done?' done':'')+(seat===r&&!done?' mine':'')+(activeBox&&activeBox.r===r&&activeBox.c===c?' active':'');
+    b.setAttribute('aria-label',`${label(r)}, box ${c+1}${v?', '+v:', empty'}`)});
+  takes.forEach(t=>{const c=+t.dataset.c,cl=claim(c);
+    if(cl){t.className='take gone';t.textContent=label(cl.by);t.disabled=true}
+    else{t.disabled=false;t.className='take'+(armTake===c?' arm':'');t.textContent=armTake===c?'Sure?':'Take'}});
+  if(seat==null){tray.innerHTML='<div class="note">Pick your row above to place numbers.</div>'}
+  else tray.innerHTML=`<div class="note">${esc(label(seat))}'s numbers</div>`+[3,2,1].map(v=>{const n=left(seat,v);
+    return `<div class="group"><span class="lab">${v}s · ${n} left</span><div class="chips">`+
+    Array.from({length:POOL[v]},(_,i)=>`<button type="button" class="chip v${v} ${picked===v&&i===POOL[v]-n?'picked':''}" data-v="${v}" ${i<POOL[v]-n?'disabled':''}>${v}</button>`).join('')+'</div></div>'}).join('');
+  const reveal=!!raw.reveal;
+  const tot=[0,0,0,0];for(let c=0;c<COLS;c++){const cl=claim(c);if(cl&&cl.by>=0&&cl.by<ROWS)tot[cl.by]+=+cl.pts||0}
+  totals.innerHTML='<h2>Totals</h2>'+(reveal?[0,1,2,3].map(r=>`<div class="trow"><span>${esc(label(r))}</span><b>${tot[r]}</b></div>`).join('')+'<button class="btn" id="hide" type="button">Hide totals</button>'
+    :'<div>Hidden from everyone</div><button class="btn" id="show" type="button">Reveal totals to all</button>');
+  document.getElementById('reset').className='btn'+(armReset?' arm':'');
+  document.getElementById('reset').textContent=armReset?'Tap again to clear everything':'New game (clears board)';
+}
+
+const place=(r,c,v)=>{setAt(`cells/r${r}/c${c}`,v);picked=null;activeBox=null;render()};
+seatsEl.addEventListener('click',e=>{const b=e.target.closest('.seat');if(!b)return;seat=+b.dataset.r;picked=null;activeBox=null;try{localStorage.setItem('tbb-seat',seat)}catch(err){}render()});
+let nameTimer=null;
+grid.addEventListener('input',e=>{const inp=e.target.closest('.name');if(!inp)return;clearTimeout(nameTimer);const r=+inp.dataset.r,val=inp.value.slice(0,14);nameTimer=setTimeout(()=>setAt('names/r'+r,val||null),300)});
+grid.addEventListener('click',e=>{
+  const b=e.target.closest('.box');
+  if(b){const r=+b.dataset.r,c=+b.dataset.c;if(r!==seat||claim(c))return;
+    if(cell(r,c)){setAt(`cells/r${r}/c${c}`,null);activeBox=null;render();return}
+    if(picked){place(r,c,picked);return}
+    activeBox=activeBox&&activeBox.r===r&&activeBox.c===c?null:{r,c};render();return}
+  const t=e.target.closest('.take');
+  if(t&&!t.disabled){const c=+t.dataset.c;
+    if(seat==null){tray.querySelector('.note').textContent='Pick your row first, then take.';return}
+    if(armTake!==c){armTake=c;clearTimeout(armTimer);armTimer=setTimeout(()=>{armTake=null;render()},3000);render();return}
+    armTake=null;let pts=0;for(let r=0;r<ROWS;r++)pts+=cell(r,c);claimCol(c,{by:seat,pts});render()}
+});
+tray.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch||ch.disabled)return;const v=+ch.dataset.v;
+  if(activeBox&&left(seat,v)>0){place(activeBox.r,activeBox.c,v);return}
+  picked=picked===v?null:v;render()});
+totals.addEventListener('click',e=>{if(e.target.id==='show')setAt('reveal',true);if(e.target.id==='hide')setAt('reveal',null)});
+document.getElementById('reset').addEventListener('click',()=>{if(!armReset){armReset=true;render();setTimeout(()=>{armReset=false;render()},3000);return}armReset=false;wipe()});
+render();
+}catch(err){conn.textContent='Error: '+err.message;conn.className='conn off'}
+})();
+</script>
+</body>
+</html>
