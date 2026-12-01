@@ -3,7 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ten Box Board</title>
+<title>Cross-Up</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cross-Up">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#0e4a52">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: game table, quick one-handed play
@@ -66,7 +74,7 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
   <div class="table"><div class="grid" id="grid"></div></div>
   <div class="tray" id="tray"></div>
   <div class="totals" id="totals"></div>
-  <div class="row"><button class="btn" id="reset" type="button">New game (clears board)</button></div>
+  <div class="row"><button class="btn" id="reset" type="button">New game (keeps names)</button></div>
   <p class="help">Pick your row, type your name, then tap a number and a box in your row (or box first). Tap a box again to take its number back. "Take" claims that whole column for you — tap twice to confirm.</p>
 </main>
 
@@ -117,7 +125,7 @@ const claimCol=(c,claim)=>{
   if(db){db.child('claims/c'+c).transaction(cur=>cur?undefined:claim);return}
   if(!(raw.claims&&raw.claims['c'+c]))setAt('claims/c'+c,claim);
 };
-const wipe=()=>{if(db)db.set(null);else{raw={};saveLocal();render()}};
+const wipe=()=>{if(db)db.update({cells:null,claims:null,reveal:null});else{delete raw.cells;delete raw.claims;delete raw.reveal;saveLocal();render()}};
 
 // ---- reading state ----
 const nameOf=r=>((raw.names||{})['r'+r]||'');
@@ -154,7 +162,7 @@ function render(){
   totals.innerHTML='<h2>Totals</h2>'+(reveal?[0,1,2,3].map(r=>`<div class="trow"><span>${esc(label(r))}</span><b>${tot[r]}</b></div>`).join('')+'<button class="btn" id="hide" type="button">Hide totals</button>'
     :'<div>Hidden from everyone</div><button class="btn" id="show" type="button">Reveal totals to all</button>');
   document.getElementById('reset').className='btn'+(armReset?' arm':'');
-  document.getElementById('reset').textContent=armReset?'Tap again to clear everything':'New game (clears board)';
+  document.getElementById('reset').textContent=armReset?'Tap again to clear the board':'New game (keeps names)';
 }
 
 const place=(r,c,v)=>{setAt(`cells/r${r}/c${c}`,v);picked=null;activeBox=null;render()};
