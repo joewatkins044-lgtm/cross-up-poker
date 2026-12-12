@@ -114,6 +114,21 @@ div.name{display:flex;align-items:center;overflow:hidden;white-space:nowrap}
 .rcard div.w{opacity:1;font-weight:700}
 .rcard div i{font-style:normal;white-space:nowrap}
 .box2 .big{font-size:26px;font-weight:800;margin:0;color:var(--mine);opacity:1}
+.pc.wild,.gs.wild,.ogrid div.wild{color:#b8860b}
+.wd{font-size:1.15em;line-height:1}.wt{font:600 .5em/1 Rubik,sans-serif;margin-top:2px}
+.gs.sel{outline:3px solid var(--mine);outline-offset:2px}
+.gs.f[data-sw],.gs.f[data-bs]{cursor:pointer}
+.rbox{display:flex;flex-direction:column;gap:8px;align-items:center;width:100%}
+.rlist{display:flex;flex-direction:column;gap:6px;width:100%;max-width:400px}
+.rchk{appearance:none;touch-action:manipulation;display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(0,0,0,.18);border:none;border-radius:12px;padding:10px 12px;color:var(--ink);font:500 15px/1.3 Rubik,sans-serif;min-height:50px;cursor:pointer}
+.rchk i{flex:none;width:26px;height:26px;border-radius:7px;border:2px solid rgba(255,255,255,.6);display:grid;place-items:center;font-style:normal;font-weight:800;color:#0f4f2b}
+.rchk.on i{background:var(--mine);border-color:var(--mine)}
+.rsub{display:flex;gap:8px;align-items:center;justify-content:flex-start;padding-left:50px;font-size:14px;width:100%}
+.seg.sm{min-height:40px;min-width:42px;padding:0 8px}
+.seg:disabled{opacity:.3;cursor:default}
+.rsum{font-size:13px;opacity:.85;text-align:center;margin:0}
+.box.dead{opacity:.2}
+.take.dead{color:var(--c3)}
 .box2{background:var(--felt);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
 .box2 h2{margin:0;font-size:19px}
 .box2 p{margin:0;font-size:14px;opacity:.85}
@@ -154,6 +169,7 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
   <div class="conn" id="conn" hidden></div>
   <div class="seats" id="seats"></div>
   <div class="table"><div class="grid" id="grid"></div></div>
+  <div class="box2" id="destroy" hidden></div>
   <div class="myhands" id="myhands" hidden></div>
   <div class="tray" id="tray"></div>
   <div class="totals" id="totals"></div>
@@ -180,6 +196,11 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
       <li><h3>Take</h3><p>Best poker hand wins every chip in that column — that player taps <b>Take</b> under it.</p></li>
       <li><h3>Win</h3><p>When all 10 are taken, tap <b>Reveal totals</b>. Most points wins.</p></li>
     </ol>
+    <div class="box2" style="text-align:left;align-items:stretch"><h2 style="text-align:center">Optional rules</h2>
+      <p><b>4 wild cards:</b> four jokers are shuffled in. A joker counts as whatever card makes that hand best.</p>
+      <p><b>Switch cards:</b> after all 25 are placed, trade the spots of two of your cards — 1, 2 or 3 times.</p>
+      <p><b>Destroy a hand:</b> after betting, each player cancels one hand number for everyone. All chips on it are lost.</p>
+      <p>Turn these on with <b>+ Add rules</b> in the Play tab before dealing.</p></div>
     <p class="hint">Not sure which hand is better? Check the Hands tab.</p>
   </section>
 </main>
@@ -231,16 +252,19 @@ const claimCol=(c,claim)=>{
   if(db){db.child('claims/c'+c).transaction(cur=>cur?undefined:claim);return}
   if(!(raw.claims&&raw.claims['c'+c]))setAt('claims/c'+c,claim);
 };
-const wipe=()=>{if(db)db.update({cells:null,claims:null,reveal:null});else{delete raw.cells;delete raw.claims;delete raw.reveal;saveLocal();render()}};
+const wipe=()=>{if(db)db.update({cells:null,claims:null,reveal:null,destroyed:null});else{delete raw.cells;delete raw.claims;delete raw.reveal;delete raw.destroyed;saveLocal();render()}};
+const destroyCol=c=>{if(db){db.child('destroyed/c'+c).transaction(cur=>cur==null?seat:undefined);return}if(dead(c)==null)setAt('destroyed/c'+c,seat)};
 
 // ---- reading state ----
 const nameOf=r=>((raw.names||{})['r'+r]||'');
 const label=r=>nameOf(r)||('Row '+(r+1));
 const cell=(r,c)=>{const v=((raw.cells||{})['r'+r]||{})['c'+c];return v===1||v===2||v===3?v:0};
 const claim=c=>(raw.claims||{})['c'+c]||null;
+const dead=c=>{const d=(raw.destroyed||{})['c'+c];return typeof d==='number'?d:null};
 const left=(r,v)=>{let n=POOL[v];for(let c=0;c<COLS;c++)if(cell(r,c)===v)n--;return n};
 const esc=s=>String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 
+const destroyEl=document.getElementById('destroy');let armDestroy=null,armDTimer=null;
 const grid=document.getElementById('grid'),seatsEl=document.getElementById('seats'),tray=document.getElementById('tray'),totals=document.getElementById('totals');
 
 // build grid skeleton once (so name inputs keep focus while others update)
@@ -253,11 +277,12 @@ const inputs=[...grid.querySelectorAll('.name')],boxes=[...grid.querySelectorAll
 function render(){
   seatsEl.innerHTML='<div class="lab">Pick a row!</div>'+[0,1,2,3].map(r=>`<button type="button" class="seat ${seat===r?'on':''}" data-r="${r}">${esc(label(r))}</button>`).join('');
   inputs.forEach(inp=>{const r=+inp.dataset.r;if(document.activeElement!==inp)inp.value=nameOf(r);inp.disabled=seat!==r;inp.classList.toggle('mine',seat===r)});
-  boxes.forEach(b=>{const r=+b.dataset.r,c=+b.dataset.c,v=cell(r,c),done=!!claim(c);
-    b.textContent=v||'';b.className='box'+(v?' v'+v:'')+(done?' done':'')+(seat===r&&!done?' mine':'')+(activeBox&&activeBox.r===r&&activeBox.c===c?' active':'');
+  boxes.forEach(b=>{const r=+b.dataset.r,c=+b.dataset.c,v=cell(r,c),done=!!claim(c)||dead(c)!=null;
+    b.textContent=v||'';b.className='box'+(v?' v'+v:'')+(dead(c)!=null?' dead':done?' done':'')+(seat===r&&!done?' mine':'')+(activeBox&&activeBox.r===r&&activeBox.c===c?' active':'');
     b.setAttribute('aria-label',`${label(r)}, box ${c+1}${v?', '+v:', empty'}`)});
   takes.forEach(t=>{const c=+t.dataset.c,cl=claim(c);
-    if(cl){t.className='take gone';t.textContent=label(cl.by);t.disabled=true}
+    if(dead(c)!=null){t.className='take gone dead';t.textContent='✕';t.disabled=true}
+    else if(cl){t.className='take gone';t.textContent=label(cl.by);t.disabled=true}
     else{t.disabled=false;t.className='take'+(armTake===c?' arm':'');t.textContent=armTake===c?'Sure?':'Take'}});
   if(seat==null){tray.innerHTML='<div class="note">Pick your row above to place numbers.</div>'}
   else tray.innerHTML=`<div class="note">${esc(label(seat))}'s numbers</div>`+[3,2,1].map(v=>{const n=left(seat,v);
@@ -269,8 +294,16 @@ function render(){
     :'<div>Hidden from everyone</div><button class="btn" id="show" type="button">Reveal totals to all</button>');
   document.getElementById('reset').className='btn'+(armReset?' arm':'');
   document.getElementById('reset').textContent=armReset?'Tap again to clear the board':'New game';
+  const pr=play(),dr=!!(pr&&pr.rules&&pr.rules.destroy);destroyEl.hidden=!dr;
+  if(dr){const cols=[...Array(COLS).keys()],mine=seat==null?undefined:cols.find(c=>dead(c)===seat);
+    const list=cols.filter(c=>dead(c)!=null).map(c=>`${c+1} (${esc(label(dead(c)))})`).join(', ');
+    destroyEl.innerHTML='<h2>Destroy a hand</h2>'+(seat==null?'<p>Pick your row first.</p>':mine!==undefined?`<p>You destroyed hand ${mine+1}.</p>`:
+      `<p>Cancel one hand for everyone. All chips on it are lost.</p><div class="segs">${cols.map(c=>`<button type="button" class="seg sm${armDestroy===c?' on':''}" data-dx="${c}" ${dead(c)!=null||claim(c)?'disabled':''}>${c+1}</button>`).join('')}</div>${armDestroy!=null?`<p>Tap ${armDestroy+1} again to destroy it.</p>`:''}`)+(list?`<p>Destroyed: ${list}</p>`:'')}
   renderPlay();
 }
+destroyEl.addEventListener('click',e=>{const b=e.target.closest('[data-dx]');if(!b||b.disabled||seat==null)return;const c=+b.dataset.dx;
+  if(armDestroy!==c){armDestroy=c;clearTimeout(armDTimer);armDTimer=setTimeout(()=>{armDestroy=null;render()},3000);render();return}
+  armDestroy=null;destroyCol(c);render()});
 
 const place=(r,c,v)=>{setAt(`cells/r${r}/c${c}`,v);picked=null;activeBox=null;render()};
 seatsEl.addEventListener('click',e=>{const b=e.target.closest('.seat');if(!b)return;seat=+b.dataset.r;picked=null;activeBox=null;try{localStorage.setItem('tbb-seat',seat)}catch(err){}render()});
@@ -278,7 +311,7 @@ let nameTimer=null;
 grid.addEventListener('input',e=>{const inp=e.target.closest('.name');if(!inp)return;clearTimeout(nameTimer);const r=+inp.dataset.r,val=inp.value.slice(0,14);nameTimer=setTimeout(()=>setAt('names/r'+r,val||null),300)});
 grid.addEventListener('click',e=>{
   const b=e.target.closest('.box');
-  if(b){const r=+b.dataset.r,c=+b.dataset.c;if(r!==seat||claim(c))return;
+  if(b){const r=+b.dataset.r,c=+b.dataset.c;if(r!==seat||claim(c)||dead(c)!=null)return;
     if(cell(r,c)){setAt(`cells/r${r}/c${c}`,null);activeBox=null;render();return}
     activeBox=activeBox&&activeBox.r===r&&activeBox.c===c?null:{r,c};render();return}
   const t=e.target.closest('.take');
@@ -290,13 +323,50 @@ grid.addEventListener('click',e=>{
 tray.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch||ch.disabled)return;const v=+ch.dataset.v;
   if(seat==null||left(seat,v)<=0)return;
   if(activeBox){place(activeBox.r,activeBox.c,v);return}
-  for(let c=0;c<COLS;c++){if(!cell(seat,c)&&!claim(c)){place(seat,c,v);return}}});
+  for(let c=0;c<COLS;c++){if(!cell(seat,c)&&!claim(c)&&dead(c)==null){place(seat,c,v);return}}});
 totals.addEventListener('click',e=>{if(e.target.id==='show')setAt('reveal',true);if(e.target.id==='hide')setAt('reveal',null)});
 document.getElementById('reset').addEventListener('click',()=>{if(!armReset){armReset=true;render();setTimeout(()=>{armReset=false;render()},3000);return}armReset=false;wipe()});
 // ---- online play: two shuffled decks, 25 cards per row ----
 const RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'],SUITS=['♠','♥','♦','♣'];
 const rv=c=>RANKS.indexOf(c.slice(0,-1))+2, sv=c=>c.slice(-1), isRed=c=>{const s=sv(c);return s==='♥'||s==='♦'};
-const shuffleDeal=()=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);
+const WILD='★',isWild=c=>c===WILD;
+const face=c=>isWild(c)?'<b class="wd">★</b><span class="wt">Wild</span>':`${esc(c.slice(0,-1))}<span>${esc(c.slice(-1))}</span>`;
+const ccls=c=>isWild(c)?' wild':isRed(c)?' red':'';
+// plain 5-card score (no wilds): [category, tiebreakers...]
+const scoreRaw=cs=>{const vals=cs.map(rv),cnt={};vals.forEach(v=>cnt[v]=(cnt[v]||0)+1);
+  const ord=Object.keys(cnt).map(Number).sort((a,b)=>cnt[b]-cnt[a]||b-a),g=ord.map(v=>cnt[v]);
+  const flush=cs.every(c=>sv(c)===sv(cs[0])),s=[...vals].sort((a,b)=>a-b);
+  let st=0;if(ord.length===5){if(s[4]-s[0]===4)st=s[4];else if(s.join()==='2,3,4,5,14')st=5}
+  if(g[0]===5)return[10,ord[0]];if(st&&flush)return[8,st];if(g[0]===4)return[7,...ord];
+  if(g[0]===3&&g[1]===2)return[6,...ord];if(flush)return[5,...s.reverse()];if(st)return[4,st];
+  if(g[0]===3)return[3,...ord];if(g[0]===2&&g[1]===2)return[2,...ord];if(g[0]===2)return[1,...ord];return[0,...ord]};
+const cmp=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0};
+// replace wild cards with whatever makes the best hand
+const fillMemo=new Map();
+const fillWild=cs=>{const w=cs.filter(isWild).length;if(!w)return cs;const nw=cs.filter(c=>!isWild(c));
+  if(cs.length<5){const cnt={};nw.forEach(c=>{const v=rv(c);cnt[v]=(cnt[v]||0)+1});
+    const bv=nw.length?Object.keys(cnt).map(Number).sort((a,b)=>cnt[b]-cnt[a]||b-a)[0]:14;
+    return[...nw,...Array(w).fill(RANKS[bv-2]+(nw.length?sv(nw[0]):'♠'))]}
+  const key=[...cs].sort().join();if(fillMemo.has(key))return fillMemo.get(key);
+  const su=new Set(nw.map(sv)),s=su.size===1?[...su][0]:'♠';let best=null,bs=null;
+  const rec=(start,acc)=>{if(acc.length===w){const hh=[...nw,...acc.map(v=>RANKS[v-2]+s)],sc=scoreRaw(hh);if(!bs||cmp(sc,bs)>0){bs=sc;best=hh}return}
+    for(let v=start;v<=14;v++)rec(v,[...acc,v])};
+  rec(2,[]);fillMemo.set(key,best);return best};
+const RULES0={wild:false,swaps:0,destroy:false};
+const ruleSummary=R=>{const a=[];if(R&&R.wild)a.push('4 wild cards');if(R&&R.swaps)a.push('switch '+R.swaps);if(R&&R.destroy)a.push('destroy a hand');return a.join(' · ')};
+const rulesHTML=(R,open)=>{const s=ruleSummary(R);
+  let o='<div class="rbox"><button type="button" class="btn" data-ropen="1">'+(open?'Done with rules':'+ Add rules')+'</button>';
+  if(open)o+=`<div class="rlist">
+    <button type="button" class="rchk${R.wild?' on':''}" data-rule="wild"><i>${R.wild?'✓':''}</i><span>4 wild cards (jokers) in the deck</span></button>
+    <button type="button" class="rchk${R.swaps?' on':''}" data-rule="swaps"><i>${R.swaps?'✓':''}</i><span>Switch cards at the end</span></button>
+    ${R.swaps?`<div class="rsub"><span>How many?</span>${[1,2,3].map(n=>`<button type="button" class="seg sm${R.swaps===n?' on':''}" data-rsw="${n}">${n}</button>`).join('')}</div>`:''}
+    <button type="button" class="rchk${R.destroy?' on':''}" data-rule="destroy"><i>${R.destroy?'✓':''}</i><span>Each player destroys a hand</span></button></div>`;
+  else if(s)o+=`<p class="rsum">Rules: ${esc(s)}</p>`;
+  return o+'</div>'};
+// returns true if the click changed the rules object
+const ruleClick=(t,R)=>{if(t.dataset.rule){const k=t.dataset.rule;if(k==='swaps')R.swaps=R.swaps?0:1;else R[k]=!R[k];return true}
+  if(t.dataset.rsw){R.swaps=+t.dataset.rsw;return true}return false};
+const shuffleDeal=R=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);if(R&&R.wild)for(let k=0;k<4;k++)d.push(WILD);
   const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
   for(let i=d.length-1;i>0;i--){const j=rnd(i+1);[d[i],d[j]]=[d[j],d[i]]}
   const deck={};for(let r=0;r<ROWS;r++)deck['r'+r]=d.slice(r*25,r*25+25).join(',');return deck};
@@ -308,7 +378,7 @@ const lineSlots=k=>k<=5?[0,1,2,3,4].map(c=>(5-k)*5+c):[0,1,2,3,4].map(rw=>rw*5+(
 const ONE={11:'Jack',12:'Queen',13:'King',14:'Ace'},MANY={11:'Jacks',12:'Queens',13:'Kings',14:'Aces'};
 const one=v=>ONE[v]||String(v), many=v=>MANY[v]||v+'s';
 const evalHand=cards=>{
-  const cs=cards.filter(Boolean);if(!cs.length)return '—';
+  const cs=fillWild(cards.filter(Boolean));if(!cs.length)return '—';
   const cnt={};cs.forEach(c=>{const v=rv(c);cnt[v]=(cnt[v]||0)+1});
   // ranks ordered by how many, then by value (high first)
   const byCount=Object.keys(cnt).map(Number).sort((a,b)=>cnt[b]-cnt[a]||b-a);
@@ -331,8 +401,9 @@ const evalHand=cards=>{
   if(flush)return 'Flush - '+one(hi)+' high';
   if(straight)return 'Straight - '+one(shigh)+' high';
   return multi()};
-const cardHTML=(c,cls)=>c?`<div class="${cls} f${isRed(c)?' red':''}">${esc(c.slice(0,-1))}<span>${esc(c.slice(-1))}</span></div>`:`<div class="${cls}"></div>`;
-let armDeal=false,armStop=false;
+let armDeal=false,armStop=false,fOpen=false,fSel=null;
+let fR={...RULES0};try{fR={...RULES0,...JSON.parse(localStorage.getItem('tbb-frules')||'{}')}}catch(e){}
+const saveFR=()=>{try{localStorage.setItem('tbb-frules',JSON.stringify(fR))}catch(e){}};
 const playEl=document.getElementById('play'),mhEl=document.getElementById('myhands');
 function renderPlay(){
   const p=play();
@@ -346,17 +417,18 @@ function renderPlay(){
   let out='';
   if(!p){
     out=`<div class="box2"><h2>Play with the app</h2><p>Shuffles two decks together and deals 25 random cards to each row. Use this instead of real cards.</p>
-      <button type="button" class="btn${armDeal?' arm':''}" id="deal">${armDeal?'Tap again to deal':'Deal cards'}</button></div>`;
+      ${rulesHTML(fR,fOpen)}<button type="button" class="btn go${armDeal?' arm':''}" id="deal">${armDeal?'Tap again to deal':'Deal cards'}</button></div>`;
   }else if(seat==null){
     out='<div class="box2"><h2>Pick a row!</h2><div class="seats">'+[0,1,2,3].map(r=>`<button type="button" class="seat" data-seat="${r}">${esc(label(r))}</button>`).join('')+'</div></div>';
   }else{
-    const g=gridOf(seat),nc=nextCard(seat),done=g.filter(Boolean).length;
-    out=`<div class="box2"><div class="next">${nc?`<div class="pc${isRed(nc)?' red':''}">${esc(nc.slice(0,-1))}<span>${esc(nc.slice(-1))}</span></div>`:'<div class="pc empty"></div>'}
-      <div style="text-align:left"><h2>${nc?'Your next card':'All 25 placed'}</h2><p>${nc?`Card ${done+1} of 25 — tap an open spot`:'Go to the Board tab to bet.'}</p></div></div>
+    const g=gridOf(seat),nc=nextCard(seat),done=g.filter(Boolean).length,R=p.rules||{};
+    const swUsed=+((p.swaps||{})['r'+seat]||0),swLeft=!nc&&R.swaps?Math.max(0,R.swaps-swUsed):0;
+    out=`<div class="box2">${ruleSummary(R)?`<p class="rsum">Rules: ${esc(ruleSummary(R))}</p>`:''}<div class="next">${nc?`<div class="pc${ccls(nc)}">${face(nc)}</div>`:'<div class="pc empty"></div>'}
+      <div style="text-align:left"><h2>${nc?'Your next card':swLeft?'Switch cards':'All 25 placed'}</h2><p>${nc?`Card ${done+1} of 25 — tap an open spot`:swLeft?`Tap two cards to trade spots · ${swLeft} left`:'Go to the Board tab to bet.'}</p></div></div>
       <div class="mygrid"><div></div>${[6,7,8,9,10].map(k=>`<div class="lb">${k}</div>`).join('')}`;
     for(let rw=0;rw<5;rw++){out+=`<div class="lb">${5-rw}</div>`;
       for(let c=0;c<5;c++){const i=rw*5+c,cd=g[i];
-        out+=cd?`<button type="button" class="gs f${isRed(cd)?' red':''}" disabled>${esc(cd.slice(0,-1))}<span>${esc(cd.slice(-1))}</span></button>`
+        out+=cd?`<button type="button" class="gs f${ccls(cd)}${swLeft&&fSel===i?' sel':''}" ${swLeft?`data-sw="${i}"`:'disabled'}>${face(cd)}</button>`
                :`<button type="button" class="gs" data-i="${i}" ${nc?'':'disabled'} aria-label="Open spot"></button>`}}
     out+='</div></div>';
   }
@@ -365,12 +437,19 @@ function renderPlay(){
   playEl.innerHTML=out;
 }
 playEl.addEventListener('click',e=>{
+  const rb=e.target.closest('button');
+  if(rb&&rb.dataset.ropen){fOpen=!fOpen;renderPlay();return}
+  if(rb&&ruleClick(rb,fR)){saveFR();renderPlay();return}
+  const sw=e.target.closest('[data-sw]');
+  if(sw&&seat!=null){const i=+sw.dataset.sw;if(fSel==null){fSel=i;renderPlay();return}if(fSel===i){fSel=null;renderPlay();return}
+    const p=play(),g=gridOf(seat),used=+((p.swaps||{})['r'+seat]||0);[g[fSel],g[i]]=[g[i],g[fSel]];fSel=null;
+    const obj={};g.forEach((c,j)=>{if(c)obj['s'+j]=c});setAt('play/grids/r'+seat,obj);setAt('play/swaps/r'+seat,used+1);return}
   const st=e.target.closest('[data-seat]');
   if(st){seat=+st.dataset.seat;picked=null;activeBox=null;try{localStorage.setItem('tbb-seat',seat)}catch(err){}render();return}
   const s=e.target.closest('.gs');
   if(s&&!s.disabled&&seat!=null){const i=+s.dataset.i,nc=nextCard(seat);if(nc&&!gridOf(seat)[i])setAt(`play/grids/r${seat}/s${i}`,nc);return}
   if(e.target.id==='deal'){if(!armDeal){armDeal=true;renderPlay();setTimeout(()=>{armDeal=false;renderPlay()},3000);return}
-    armDeal=false;setAt('play',{deck:shuffleDeal(),at:Date.now()});return}
+    armDeal=false;fOpen=false;fSel=null;setAt('destroyed',null);setAt('play',{deck:shuffleDeal(fR),at:Date.now(),rules:{...fR}});return}
   if(e.target.id==='stop'){if(!armStop){armStop=true;renderPlay();setTimeout(()=>{armStop=false;renderPlay()},3000);return}
     armStop=false;setAt('play',null)}
 });
@@ -382,24 +461,19 @@ const POOLV=[3,3,3,3,2,2,2,1,1,1],DIFFS=['Easy','Medium','Hard','Insane'];
 const DDESC={Easy:'Places cards at random and bets at random.',Medium:'Goes for good hands but makes mistakes.',Hard:'Plays every card smart and bets on its best hands.',Insane:'Sees all 25 of its cards ahead of time and bets knowing who wins.'};
 let B=null;try{B=JSON.parse(localStorage.getItem('tbb-bots'))}catch(e){}
 if(!B||!B.phase)B={phase:'setup',n:1,diff:'Medium'};
+B.rules={...RULES0,...(B.rules||{})};let bOpen=false,bSw=null,bX=null;
 let bPick=null,bQuit=false,bSel=null;
 if(B.phase==='bet'&&B.botBets&&!B.botOrder){B.botOrder=B.botBets.map(bt=>[...Array(10).keys()].sort((x,y)=>bt[y]-bt[x]));B.shown=B.myBets.filter(Boolean).length}
 const saveB=()=>{try{localStorage.setItem('tbb-bots',JSON.stringify(B))}catch(e){}};
 const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
 const pname=p=>p===0?'You':'Bot '+p;
-// full hand score for comparing: [category, tiebreakers...]
-const score=cs=>{const vals=cs.map(rv),cnt={};vals.forEach(v=>cnt[v]=(cnt[v]||0)+1);
-  const ord=Object.keys(cnt).map(Number).sort((a,b)=>cnt[b]-cnt[a]||b-a),g=ord.map(v=>cnt[v]);
-  const flush=cs.every(c=>sv(c)===sv(cs[0])),s=[...vals].sort((a,b)=>a-b);
-  let st=0;if(ord.length===5){if(s[4]-s[0]===4)st=s[4];else if(s.join()==='2,3,4,5,14')st=5}
-  if(g[0]===5)return[10,ord[0]];if(st&&flush)return[8,st];if(g[0]===4)return[7,...ord];
-  if(g[0]===3&&g[1]===2)return[6,...ord];if(flush)return[5,...s.reverse()];if(st)return[4,st];
-  if(g[0]===3)return[3,...ord];if(g[0]===2&&g[1]===2)return[2,...ord];if(g[0]===2)return[1,...ord];return[0,...ord]};
-const cmp=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0};
+// full hand score for comparing (wilds filled in)
+const score=cs=>scoreRaw(fillWild(cs));
 const CATV=[0,3,7,10,13,15,19,26,34,0,40];
 const strength=cs=>{const s=score(cs);return CATV[s[0]]+(s[1]||0)/15};
 const potential=cs=>{const n=cs.length;if(!n)return 0;if(n===5)return strength(cs);
+  const w=cs.filter(isWild).length;if(w)return potential(cs.filter(c=>!isWild(c)))+w*7;
   const cnt={};cs.forEach(c=>{const v=rv(c);cnt[v]=(cnt[v]||0)+1});let v=0;
   Object.values(cnt).forEach(c=>{v+=[0,0,3,8,16,24][c]});
   if(n>=2&&cs.every(c=>sv(c)===sv(cs[0])))v+=[0,0,1.5,3.5,7][n];
@@ -415,7 +489,8 @@ const greedySlot=(g,card,noise)=>{let best=-1e9,bi=-1;
 const totalStr=g=>{let t=0;for(let k=1;k<=10;k++)t+=strength(lineSlots(k).map(i=>g[i]));return t};
 const planInsane=cards=>{let g=Array(25).fill(null);cards.forEach(c=>{g[greedySlot(g,c,0)]=c});
   let cur=totalStr(g),best=g.slice(),bestV=cur,T=4;
-  for(let it=0;it<15000;it++){const a=rnd(25),b=rnd(25);if(a===b)continue;[g[a],g[b]]=[g[b],g[a]];const nv=totalStr(g);
+  const iters=cards.some(isWild)?6000:15000;
+  for(let it=0;it<iters;it++){const a=rnd(25),b=rnd(25);if(a===b)continue;[g[a],g[b]]=[g[b],g[a]];const nv=totalStr(g);
     if(nv>=cur||Math.random()<Math.exp((nv-cur)/T)){cur=nv;if(cur>bestV){bestV=cur;best=g.slice()}}else[g[a],g[b]]=[g[b],g[a]];T=Math.max(.05,T*.9996)}
   const used=Array(25).fill(false);return cards.map(c=>{const i=best.findIndex((x,j)=>x===c&&!used[j]);used[i]=true;return i})};
 const botPlace=(b,card,idx)=>{const g=B.grids[b];let i;
@@ -433,19 +508,43 @@ const botBet=b=>{const P=B.n+1,sc=handScores(B.grids[b]);let order=[...Array(10)
     const beat=order.map(k=>all.filter((o,p)=>p!==b&&cmp(sc[k],o[k])>0).length);
     order.sort((x,y)=>beat[y]-beat[x]||cmp(sc[y],sc[x]))}
   const bets=Array(10).fill(0);order.forEach((k,i)=>{bets[k]=POOLV[i]});return bets};
-const startBots=()=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);shuf(d);
+const startBots=()=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);if(B.rules.wild)for(let k=0;k<4;k++)d.push(WILD);shuf(d);
   const P=B.n+1;B.deals=[...Array(P).keys()].map(p=>d.slice(p*25,p*25+25));B.grids=B.deals.map(()=>Array(25).fill(null));
-  B.plan=B.diff==='Insane'?B.deals.map((c,p)=>p?planInsane(c):null):null;B.myBets=Array(10).fill(0);B.botBets=null;B.phase='place';bPick=null;saveB()};
+  B.plan=B.diff==='Insane'?B.deals.map((c,p)=>p?planInsane(c):null):null;B.myBets=Array(10).fill(0);B.botBets=null;B.destroyed=null;B.swLeft=B.rules.swaps||0;B.phase='place';bPick=null;bSw=null;bX=null;saveB()};
 const placedCount=()=>B.grids[0].filter(Boolean).length;
+// bots use their switches: best trade of two cards each time
+const lineDelta=(g,a,c)=>{const ks=[...new Set([...handsOfSlot(a),...handsOfSlot(c)])];const f=()=>ks.reduce((s,k)=>s+strength(lineSlots(k).map(i=>g[i])),0);
+  const before=f();[g[a],g[c]]=[g[c],g[a]];const after=f();[g[a],g[c]]=[g[c],g[a]];return after-before};
+const botSwaps=b=>{const g=B.grids[b];for(let t=0;t<(B.rules.swaps||0);t++){
+  if(B.diff==='Easy'){if(Math.random()<.5){const a=rnd(25),c=rnd(25);[g[a],g[c]]=[g[c],g[a]]}continue}
+  let best=0,ba=-1,bc=-1;for(let a=0;a<25;a++)for(let c=a+1;c<25;c++){const d=lineDelta(g,a,c)+(B.diff==='Medium'?Math.random()*4-2:0);if(d>best){best=d;ba=a;bc=c}}
+  if(ba>=0)[g[ba],g[bc]]=[g[bc],g[ba]]}};
+const toBet=()=>{for(let b=1;b<=B.n;b++)botSwaps(b);B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1));
+  B.botOrder=B.botBets.map(bt=>shuf([...Array(10).keys()]).sort((x,y)=>bt[y]-bt[x]));B.shown=0;bSel=null};
+// bots pick a hand to destroy
+const botDestroy=b=>{const P=B.n+1,bets=[B.myBets,...B.botBets],sc=[...Array(P).keys()].map(p=>handScores(B.grids[p])),pot=k=>bets.reduce((s,x)=>s+x[k],0);
+  if(B.diff==='Easy')return rnd(10);let best=-1e9,bk=0;
+  for(let k=0;k<10;k++){let v;
+    if(B.diff==='Insane'){const wins=[...Array(P).keys()].every(p=>p===b||cmp(sc[b][k],sc[p][k])>=0);v=wins?-pot(k):pot(k)}
+    else{const pw=Math.min(.95,sc[b][k][0]/(B.diff==='Hard'?6:8));v=(1-2*pw)*pot(k)+(B.diff==='Medium'?Math.random()*4:0)}
+    if(v>best){best=v;bk=k}}return bk};
 const results=()=>{const P=B.n+1,sc=[...Array(P).keys()].map(p=>handScores(B.grids[p])),bets=[B.myBets,...B.botBets],pts=Array(P).fill(0),rows=[];
-  for(let k=0;k<10;k++){let best=[0];for(let p=1;p<P;p++){const d=cmp(sc[p][k],sc[best[0]][k]);if(d>0)best=[p];else if(d===0)best.push(p)}
+  const D=B.destroyed||[];
+  for(let k=0;k<10;k++){const by=D.map((x,p)=>x===k?p:-1).filter(p=>p>=0);if(by.length){rows.push({k,best:[],pot:0,by});continue}
+    let best=[0];for(let p=1;p<P;p++){const d=cmp(sc[p][k],sc[best[0]][k]);if(d>0)best=[p];else if(d===0)best.push(p)}
     const pot=bets.reduce((s,b)=>s+b[k],0);best.forEach(p=>{pts[p]+=pot/best.length});rows.push({k,best,pot})}
   return{bets,pts,rows}};
 const fmt=x=>Number.isInteger(x)?String(x):x.toFixed(1);
-const gridHTML=(g,clickable,nc)=>{let o='<div class="mygrid"><div></div>'+[6,7,8,9,10].map(k=>`<div class="lb">${k}</div>`).join('');
+const gridHTML=(g,clickable,nc,swap)=>{let o='<div class="mygrid"><div></div>'+[6,7,8,9,10].map(k=>`<div class="lb">${k}</div>`).join('');
   for(let rw=0;rw<5;rw++){o+=`<div class="lb">${5-rw}</div>`;for(let c=0;c<5;c++){const i=rw*5+c,cd=g[i];
-    o+=cd?`<button type="button" class="gs f${isRed(cd)?' red':''}" disabled>${esc(cd.slice(0,-1))}<span>${esc(cd.slice(-1))}</span></button>`
+    o+=cd?`<button type="button" class="gs f${ccls(cd)}${swap&&bSw===i?' sel':''}" ${swap?`data-bs="${i}"`:'disabled'}>${face(cd)}</button>`
       :`<button type="button" class="gs" ${clickable&&nc?`data-bi="${i}"`:'disabled'} aria-label="Open spot"></button>`}}return o+'</div>'};
+const betBoard=(mine,shownBet)=>{let gr='<div></div>'+[1,2,3,4,5,6,7,8,9,10].map(k=>`<div class="hd">${k}</div>`).join('');
+  gr+='<div class="name mine">You</div>'+B.myBets.map((v,k)=>mine?`<button type="button" class="box mine${v?' v'+v:''}${bSel===k?' active':''}" data-bk="${k}" aria-label="Hand ${k+1}${v?', chip '+v:', empty'}">${v||''}</button>`
+    :`<div class="box${v?' v'+v:''}${bX===k?' active':''}" style="display:grid;place-items:center">${v||''}</div>`).join('');
+  for(let b=1;b<=B.n;b++){gr+=`<div class="name">Bot ${b}</div>`+[...Array(10).keys()].map(k=>{const v=shownBet(b,k);return `<div class="box${v?' v'+v:''}" style="display:grid;place-items:center">${v||''}</div>`}).join('')}
+  return gr};
+const myHandsBox=g=>`<div class="myhands"><h3>Your hands</h3><div class="mh">`+[1,2,3,4,5,6,7,8,9,10].map(k=>`<div><b>${k}</b><span>${esc(evalHand(lineSlots(k).map(i=>g[i])))}</span></div>`).join('')+'</div></div>';
 const miniGrids=()=>'<div class="others">'+B.grids.slice(1).map((g,i)=>`<div class="oth"><h3>Bot ${i+1} · ${g.filter(Boolean).length}/25</h3><div class="ogrid">${g.map(c=>c?`<div class="f${isRed(c)?' red':''}">${esc(c)}</div>`:'<div></div>').join('')}</div></div>`).join('')+'</div>';
 function renderBots(){
   modesEl.querySelectorAll('.mode').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
@@ -456,34 +555,43 @@ function renderBots(){
     o=`<div class="box2"><h2>Play vs bots</h2><p>Just you and the bots, on this phone.</p>
       <div class="lab2">How many bots?</div><div class="segs">${[1,2,3].map(n=>`<button type="button" class="seg${B.n===n?' on':''}" data-bn="${n}">${n}</button>`).join('')}</div>
       <div class="lab2">Difficulty</div><div class="segs">${DIFFS.map(d=>`<button type="button" class="seg${B.diff===d?' on':''}" data-bd="${d}">${d}</button>`).join('')}</div>
-      <p>${DDESC[B.diff]}</p><button type="button" class="btn go" id="bstart">Deal cards</button></div>`;
+      <p>${DDESC[B.diff]}</p>${rulesHTML(B.rules,bOpen)}<button type="button" class="btn go" id="bstart">Deal cards</button></div>`;
   }else if(B.phase==='place'){
     const n=placedCount(),nc=B.deals[0][n];
-    o=`<div class="box2"><div class="next">${nc?`<div class="pc${isRed(nc)?' red':''}">${esc(nc.slice(0,-1))}<span>${esc(nc.slice(-1))}</span></div>`:''}
+    o=`<div class="box2">${ruleSummary(B.rules)?`<p class="rsum">Rules: ${esc(ruleSummary(B.rules))}</p>`:''}<div class="next">${nc?`<div class="pc${ccls(nc)}">${face(nc)}</div>`:''}
       <div style="text-align:left"><h2>Your next card</h2><p>Card ${n+1} of 25 · ${B.n} ${B.diff} bot${B.n>1?'s':''}</p></div></div>${gridHTML(B.grids[0],true,nc)}</div>`+quit;
+  }else if(B.phase==='swap'){
+    o=`<div class="box2"><h2>Switch cards</h2><p>Tap two cards to trade their spots · ${B.swLeft} left</p>${gridHTML(B.grids[0],false,null,true)}
+      <button type="button" class="btn go" id="bswdone">${B.swLeft<(B.rules.swaps||0)?'Done switching':'Skip switching'}</button></div>${myHandsBox(B.grids[0])}`+quit;
   }else if(B.phase==='bet'){
     const g=B.grids[0],left=v=>POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length,all=B.myBets.every(Boolean);
     const shownBet=(b,k)=>{const ord=B.botOrder[b-1];const pos=ord.indexOf(k);return pos>-1&&pos<B.shown?B.botBets[b-1][k]:0};
-    let gr='<div></div>'+[1,2,3,4,5,6,7,8,9,10].map(k=>`<div class="hd">${k}</div>`).join('');
-    gr+='<div class="name mine">You</div>'+B.myBets.map((v,k)=>`<button type="button" class="box mine${v?' v'+v:''}${bSel===k?' active':''}" data-bk="${k}" aria-label="Hand ${k+1}${v?', chip '+v:', empty'}">${v||''}</button>`).join('');
-    for(let b=1;b<=B.n;b++){gr+=`<div class="name">Bot ${b}</div>`+[...Array(10).keys()].map(k=>{const v=shownBet(b,k);return `<div class="box${v?' v'+v:''}" style="display:grid;place-items:center">${v||''}</div>`}).join('')}
+    const gr=betBoard(true,shownBet);
     o=`<div class="table"><div class="grid">${gr}</div></div>
       <div class="myhands"><h3>Your hands</h3><div class="mh">`+[1,2,3,4,5,6,7,8,9,10].map(k=>{const t=evalHand(lineSlots(k).map(i=>g[i]));return `<div><b>${k}</b><span>${esc(t)}</span></div>`}).join('')+`</div></div>
       <div class="tray"><div class="note">Tap a chip to fill 1–10 in order, or tap a box first to choose. Tap a placed chip to take it back.</div>`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
       Array.from({length:POOLV.filter(x=>x===v).length},(_,i)=>`<button type="button" class="chip v${v}" data-bv="${v}" ${i<left(v)?'':'disabled'}>${v}</button>`).join('')+'</div></div>').join('')+
-      `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?'Reveal winners':'Place all 10 chips'}</button></div>`+quit;
+      `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?(B.rules.destroy?'Next: destroy a hand':'Reveal winners'):'Place all 10 chips'}</button></div>`+quit;
+  }else if(B.phase==='destroy'){
+    const gr=betBoard(false,(b,k)=>B.botBets[b-1][k]);
+    o=`<div class="table"><div class="grid">${gr}</div></div>
+      <div class="box2"><h2>Destroy a hand</h2><p>Pick one hand to cancel for everyone. All chips on it are lost. The bots pick too.</p>
+      <div class="segs">${[...Array(10).keys()].map(k=>`<button type="button" class="seg sm${bX===k?' on':''}" data-bx="${k}">${k+1}</button>`).join('')}</div>
+      <button type="button" class="btn go" id="bdestroy" ${bX==null?'disabled':''}>${bX==null?'Pick a hand':'Destroy hand '+(bX+1)}</button></div>${myHandsBox(B.grids[0])}`+quit;
   }else{
     const R=results(),P=B.n+1,top=Math.max(...R.pts),winners=R.pts.map((x,p)=>x===top?p:-1).filter(p=>p>=0);
     const head=winners.length>1?'Tie: '+winners.map(pname).join(' & '):winners[0]===0?'You win!':pname(winners[0])+' wins';
     o=`<div class="box2"><p class="big">${head}</p><div class="blist">`+[...Array(P).keys()].sort((a,b)=>R.pts[b]-R.pts[a]).map(p=>`<div class="brow"><span>${pname(p)}</span><b style="width:auto">${fmt(R.pts[p])} pts</b></div>`).join('')+
       `</div></div><div class="row"><button type="button" class="btn go" id="bagain">Play again</button><button type="button" class="btn" id="bsetup">Change bots</button></div>
-      <div class="box2"><h2>Hand by hand</h2><div class="res">`+R.rows.map(rw=>`<div class="rcard"><h3><span>Hand ${rw.k+1}</span><em>${rw.best.map(pname).join(' & ')} +${fmt(rw.pot/rw.best.length)}</em></h3>`+
+      <div class="box2"><h2>Hand by hand</h2><div class="res">`+R.rows.map(rw=>`<div class="rcard"><h3><span>Hand ${rw.k+1}</span><em>${rw.by?'Destroyed by '+rw.by.map(pname).join(' & '):rw.best.map(pname).join(' & ')+' +'+fmt(rw.pot/rw.best.length)}</em></h3>`+
         [...Array(P).keys()].map(p=>`<div class="${rw.best.includes(p)?'w':''}"><span>${pname(p)}: ${esc(evalHand(lineSlots(rw.k+1).map(i=>B.grids[p][i])))}</span><i>chip ${R.bets[p][rw.k]}</i></div>`).join('')+'</div>').join('')+'</div></div>';
   }
   botsEl.innerHTML=o;
 }
 modesEl.addEventListener('click',e=>{const b=e.target.closest('.mode');if(!b)return;mode=b.dataset.mode;try{localStorage.setItem('tbb-mode',mode)}catch(err){}renderBots();renderPlay()});
 botsEl.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;
+  if(t.dataset.ropen){bOpen=!bOpen;renderBots();return}
+  if(B.phase==='setup'&&ruleClick(t,B.rules)){saveB();renderBots();return}
   if(t.dataset.bn){B.n=+t.dataset.bn;saveB();renderBots();return}
   if(t.dataset.bd){B.diff=t.dataset.bd;saveB();renderBots();return}
   if(t.id==='bstart'||t.id==='bagain'){t.disabled=true;t.textContent='Shuffling…';setTimeout(()=>{startBots();renderBots();window.scrollTo(0,0)},30);return}
@@ -491,13 +599,19 @@ botsEl.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.
   if(t.id==='bquit'){if(!bQuit){bQuit=true;renderBots();setTimeout(()=>{bQuit=false;renderBots()},3000);return}bQuit=false;B.phase='setup';saveB();renderBots();return}
   if(t.dataset.bi!=null&&B.phase==='place'){const i=+t.dataset.bi,n=placedCount();if(B.grids[0][i]||n>=25)return;
     B.grids[0][i]=B.deals[0][n];for(let b=1;b<=B.n;b++)botPlace(b,B.deals[b][n],n);
-    if(n+1>=25){B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1));B.botOrder=B.botBets.map(bt=>shuf([...Array(10).keys()]).sort((x,y)=>bt[y]-bt[x]));B.shown=0}saveB();renderBots();return}
+    if(n+1>=25){if(B.rules.swaps){B.phase='swap';B.swLeft=B.rules.swaps;bSw=null}else toBet()}saveB();renderBots();return}
+  if(B.phase==='swap'){
+    if(t.dataset.bs!=null){const i=+t.dataset.bs;if(bSw==null)bSw=i;else if(bSw===i)bSw=null;else{const g=B.grids[0];[g[bSw],g[i]]=[g[i],g[bSw]];bSw=null;B.swLeft--;if(B.swLeft<=0)toBet();saveB()}renderBots();return}
+    if(t.id==='bswdone'){toBet();saveB();renderBots();window.scrollTo(0,0);return}}
+  if(B.phase==='destroy'){
+    if(t.dataset.bx!=null){const k=+t.dataset.bx;bX=bX===k?null:k;renderBots();return}
+    if(t.id==='bdestroy'&&bX!=null){B.destroyed=[bX,...[...Array(B.n).keys()].map(i=>botDestroy(i+1))];bX=null;B.phase='done';saveB();renderBots();window.scrollTo(0,0);return}}
   if(B.phase==='bet'){
     if(t.dataset.bv){const v=+t.dataset.bv,left=POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length;if(left<=0)return;
       const k=bSel!=null&&!B.myBets[bSel]?bSel:B.myBets.findIndex(x=>!x);if(k<0)return;
       B.myBets[k]=v;bSel=null;B.shown=Math.min(10,(B.shown||0)+1);saveB();renderBots();return}
     if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0;bSel=null}else bSel=bSel===k?null:k;saveB();renderBots();return}
-    if(t.id==='breveal'&&B.myBets.every(Boolean)){B.phase='done';saveB();renderBots();window.scrollTo(0,0)}}
+    if(t.id==='breveal'&&B.myBets.every(Boolean)){B.shown=10;B.phase=B.rules.destroy?'destroy':'done';bX=null;saveB();renderBots();window.scrollTo(0,0)}}
 });
 renderBots();
 
