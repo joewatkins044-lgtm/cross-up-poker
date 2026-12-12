@@ -88,6 +88,31 @@ h1{font-size:clamp(24px,7vw,34px);line-height:1.05;margin:4px 0 0;font-weight:80
 .rules p{margin:0;font-size:15px;line-height:1.4;opacity:.92}
 .rules .tip{margin-top:6px;font-size:13px;opacity:.75}
 #play{display:flex;flex-direction:column;gap:14px}
+#bots{display:flex;flex-direction:column;gap:14px}
+#bots[hidden],#play[hidden]{display:none}
+.modes{display:flex;gap:4px;background:rgba(0,0,0,.2);padding:4px;border-radius:14px;align-self:center;width:min(100%,360px)}
+.mode{flex:1;appearance:none;touch-action:manipulation;border:none;background:transparent;color:var(--ink);font:600 15px Rubik,sans-serif;min-height:42px;border-radius:10px;cursor:pointer}
+.mode.on{background:var(--mine);color:#1b1b1b}
+.lab2{font-size:14px;opacity:.85;margin-top:2px}
+.segs{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.seg{appearance:none;touch-action:manipulation;border:2px solid rgba(255,255,255,.4);background:transparent;color:var(--ink);font:600 15px Rubik,sans-serif;min-height:44px;min-width:54px;padding:0 12px;border-radius:12px;cursor:pointer}
+.seg.on{background:#fff;color:#0f4f2b;border-color:#fff}
+.btn.go{background:var(--mine);color:#1b1b1b;border-color:var(--mine);font-weight:700}
+.btn:disabled{opacity:.4;cursor:default}
+.blist{display:flex;flex-direction:column;gap:6px;width:100%;max-width:400px}
+.brow{display:flex;align-items:center;gap:10px;background:rgba(0,0,0,.15);border-radius:12px;padding:6px 8px 6px 12px;text-align:left}
+.brow b{color:var(--mine);width:1.4em;text-align:right;flex:none}
+.brow span{flex:1;font-size:15px}
+.bslot{appearance:none;touch-action:manipulation;flex:none;width:42px;height:42px;border-radius:50%;border:2px dashed rgba(255,255,255,.45);background:rgba(255,255,255,.08);font:800 20px/1 Rubik,sans-serif;color:#1b1b1b;cursor:pointer}
+.bslot.v3{background:var(--c3);border:none}.bslot.v2{background:var(--c2);border:none}.bslot.v1{background:var(--c1);border:none}
+.res{width:100%;max-width:440px;display:flex;flex-direction:column;gap:8px;text-align:left}
+.rcard{background:rgba(0,0,0,.15);border-radius:12px;padding:8px 12px}
+.rcard h3{margin:0 0 4px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.rcard h3 em{font-style:normal;color:var(--mine)}
+.rcard div{display:flex;justify-content:space-between;gap:8px;font-size:14px;opacity:.75}
+.rcard div.w{opacity:1;font-weight:700}
+.rcard div i{font-style:normal;white-space:nowrap}
+.box2 .big{font-size:26px;font-weight:800;margin:0;color:var(--mine);opacity:1}
 .box2{background:var(--felt);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
 .box2 h2{margin:0;font-size:19px}
 .box2 p{margin:0;font-size:14px;opacity:.85}
@@ -138,7 +163,12 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
     <ol class="hands" id="hands"></ol>
   </section>
   <section class="pane" id="p-play" hidden>
+    <div class="modes" id="modes">
+      <button type="button" class="mode on" data-mode="friends">With friends</button>
+      <button type="button" class="mode" data-mode="bots">Vs bots</button>
+    </div>
     <div id="play"></div>
+    <div id="bots" hidden></div>
   </section>
   <section class="pane" id="p-rules" hidden>
     <ol class="rules">
@@ -346,6 +376,127 @@ playEl.addEventListener('click',e=>{
   if(e.target.id==='stop'){if(!armStop){armStop=true;renderPlay();setTimeout(()=>{armStop=false;renderPlay()},3000);return}
     armStop=false;setAt('play',null)}
 });
+
+// ---- vs bots (this phone only) ----
+const botsEl=document.getElementById('bots'),modesEl=document.getElementById('modes');
+let mode='friends';try{if(localStorage.getItem('tbb-mode')==='bots')mode='bots'}catch(e){}
+const POOLV=[3,3,3,3,2,2,2,1,1,1],DIFFS=['Easy','Medium','Hard','Insane'];
+const DDESC={Easy:'Places cards at random and bets at random.',Medium:'Goes for good hands but makes mistakes.',Hard:'Plays every card smart and bets on its best hands.',Insane:'Sees all 25 of its cards ahead of time and bets knowing who wins.'};
+let B=null;try{B=JSON.parse(localStorage.getItem('tbb-bots'))}catch(e){}
+if(!B||!B.phase)B={phase:'setup',n:1,diff:'Medium'};
+let bPick=null,bQuit=false;
+const saveB=()=>{try{localStorage.setItem('tbb-bots',JSON.stringify(B))}catch(e){}};
+const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+const pname=p=>p===0?'You':'Bot '+p;
+// full hand score for comparing: [category, tiebreakers...]
+const score=cs=>{const vals=cs.map(rv),cnt={};vals.forEach(v=>cnt[v]=(cnt[v]||0)+1);
+  const ord=Object.keys(cnt).map(Number).sort((a,b)=>cnt[b]-cnt[a]||b-a),g=ord.map(v=>cnt[v]);
+  const flush=cs.every(c=>sv(c)===sv(cs[0])),s=[...vals].sort((a,b)=>a-b);
+  let st=0;if(ord.length===5){if(s[4]-s[0]===4)st=s[4];else if(s.join()==='2,3,4,5,14')st=5}
+  if(g[0]===5)return[10,ord[0]];if(st&&flush)return[8,st];if(g[0]===4)return[7,...ord];
+  if(g[0]===3&&g[1]===2)return[6,...ord];if(flush)return[5,...s.reverse()];if(st)return[4,st];
+  if(g[0]===3)return[3,...ord];if(g[0]===2&&g[1]===2)return[2,...ord];if(g[0]===2)return[1,...ord];return[0,...ord]};
+const cmp=(a,b)=>{for(let i=0;i<Math.max(a.length,b.length);i++){const d=(a[i]||0)-(b[i]||0);if(d)return d}return 0};
+const CATV=[0,3,7,10,13,15,19,26,34,0,40];
+const strength=cs=>{const s=score(cs);return CATV[s[0]]+(s[1]||0)/15};
+const potential=cs=>{const n=cs.length;if(!n)return 0;if(n===5)return strength(cs);
+  const cnt={};cs.forEach(c=>{const v=rv(c);cnt[v]=(cnt[v]||0)+1});let v=0;
+  Object.values(cnt).forEach(c=>{v+=[0,0,3,8,16,24][c]});
+  if(n>=2&&cs.every(c=>sv(c)===sv(cs[0])))v+=[0,0,1.5,3.5,7][n];
+  const vs=Object.keys(cnt).map(Number);
+  if(vs.length===n&&n>=2){const lo=vs.map(x=>x===14?1:x);if(Math.max(...vs)-Math.min(...vs)<=4||Math.max(...lo)-Math.min(...lo)<=4)v+=[0,0,1,2.5,5][n]}
+  return v+Math.max(...cs.map(rv))/30};
+const handsOfSlot=i=>[5-Math.floor(i/5),6+i%5];
+const lineCards=(g,k)=>lineSlots(k).map(i=>g[i]).filter(Boolean);
+const openSlots=g=>[...Array(25).keys()].filter(j=>!g[j]);
+const greedySlot=(g,card,noise)=>{let best=-1e9,bi=-1;
+  for(const i of openSlots(g)){let d=0;for(const k of handsOfSlot(i)){const cur=lineCards(g,k);d+=potential([...cur,card])-potential(cur)}
+    if(noise)d+=Math.random()*noise;if(d>best){best=d;bi=i}}return bi};
+const totalStr=g=>{let t=0;for(let k=1;k<=10;k++)t+=strength(lineSlots(k).map(i=>g[i]));return t};
+const planInsane=cards=>{let g=Array(25).fill(null);cards.forEach(c=>{g[greedySlot(g,c,0)]=c});
+  let cur=totalStr(g),best=g.slice(),bestV=cur,T=4;
+  for(let it=0;it<15000;it++){const a=rnd(25),b=rnd(25);if(a===b)continue;[g[a],g[b]]=[g[b],g[a]];const nv=totalStr(g);
+    if(nv>=cur||Math.random()<Math.exp((nv-cur)/T)){cur=nv;if(cur>bestV){bestV=cur;best=g.slice()}}else[g[a],g[b]]=[g[b],g[a]];T=Math.max(.05,T*.9996)}
+  const used=Array(25).fill(false);return cards.map(c=>{const i=best.findIndex((x,j)=>x===c&&!used[j]);used[i]=true;return i})};
+const botPlace=(b,card,idx)=>{const g=B.grids[b];let i;
+  if(B.diff==='Easy'){const o=openSlots(g);i=o[rnd(o.length)]}
+  else if(B.diff==='Medium'){if(Math.random()<.25){const o=openSlots(g);i=o[rnd(o.length)]}else i=greedySlot(g,card,4)}
+  else if(B.diff==='Hard')i=greedySlot(g,card,0);
+  else{i=B.plan[b][idx];if(i==null||g[i])i=greedySlot(g,card,0)}
+  g[i]=card};
+const handScores=g=>[1,2,3,4,5,6,7,8,9,10].map(k=>score(lineSlots(k).map(i=>g[i])));
+const botBet=b=>{const P=B.n+1,sc=handScores(B.grids[b]);let order=[...Array(10).keys()];
+  if(B.diff==='Easy')shuf(order);
+  else if(B.diff==='Medium'){const key=order.map(k=>sc[k][0]+Math.random()*2);order.sort((x,y)=>key[y]-key[x])}
+  else if(B.diff==='Hard')order.sort((x,y)=>cmp(sc[y],sc[x]));
+  else{const all=[...Array(P).keys()].map(p=>handScores(B.grids[p]));
+    const beat=order.map(k=>all.filter((o,p)=>p!==b&&cmp(sc[k],o[k])>0).length);
+    order.sort((x,y)=>beat[y]-beat[x]||cmp(sc[y],sc[x]))}
+  const bets=Array(10).fill(0);order.forEach((k,i)=>{bets[k]=POOLV[i]});return bets};
+const startBots=()=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);shuf(d);
+  const P=B.n+1;B.deals=[...Array(P).keys()].map(p=>d.slice(p*25,p*25+25));B.grids=B.deals.map(()=>Array(25).fill(null));
+  B.plan=B.diff==='Insane'?B.deals.map((c,p)=>p?planInsane(c):null):null;B.myBets=Array(10).fill(0);B.botBets=null;B.phase='place';bPick=null;saveB()};
+const placedCount=()=>B.grids[0].filter(Boolean).length;
+const results=()=>{const P=B.n+1,sc=[...Array(P).keys()].map(p=>handScores(B.grids[p])),bets=[B.myBets,...B.botBets],pts=Array(P).fill(0),rows=[];
+  for(let k=0;k<10;k++){let best=[0];for(let p=1;p<P;p++){const d=cmp(sc[p][k],sc[best[0]][k]);if(d>0)best=[p];else if(d===0)best.push(p)}
+    const pot=bets.reduce((s,b)=>s+b[k],0);best.forEach(p=>{pts[p]+=pot/best.length});rows.push({k,best,pot})}
+  return{bets,pts,rows}};
+const fmt=x=>Number.isInteger(x)?String(x):x.toFixed(1);
+const gridHTML=(g,clickable,nc)=>{let o='<div class="mygrid"><div></div>'+[6,7,8,9,10].map(k=>`<div class="lb">${k}</div>`).join('');
+  for(let rw=0;rw<5;rw++){o+=`<div class="lb">${5-rw}</div>`;for(let c=0;c<5;c++){const i=rw*5+c,cd=g[i];
+    o+=cd?`<button type="button" class="gs f${isRed(cd)?' red':''}" disabled>${esc(cd.slice(0,-1))}<span>${esc(cd.slice(-1))}</span></button>`
+      :`<button type="button" class="gs" ${clickable&&nc?`data-bi="${i}"`:'disabled'} aria-label="Open spot"></button>`}}return o+'</div>'};
+const miniGrids=()=>'<div class="others">'+B.grids.slice(1).map((g,i)=>`<div class="oth"><h3>Bot ${i+1} · ${g.filter(Boolean).length}/25</h3><div class="ogrid">${g.map(c=>c?`<div class="f${isRed(c)?' red':''}">${esc(c)}</div>`:'<div></div>').join('')}</div></div>`).join('')+'</div>';
+function renderBots(){
+  modesEl.querySelectorAll('.mode').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
+  playEl.hidden=mode!=='friends';botsEl.hidden=mode!=='bots';
+  if(mode!=='bots')return;
+  let o='';const quit=`<div class="row"><button type="button" class="btn${bQuit?' arm':''}" id="bquit">${bQuit?'Tap again to quit':'Quit game'}</button></div>`;
+  if(B.phase==='setup'){
+    o=`<div class="box2"><h2>Play vs bots</h2><p>Just you and the bots, on this phone.</p>
+      <div class="lab2">How many bots?</div><div class="segs">${[1,2,3].map(n=>`<button type="button" class="seg${B.n===n?' on':''}" data-bn="${n}">${n}</button>`).join('')}</div>
+      <div class="lab2">Difficulty</div><div class="segs">${DIFFS.map(d=>`<button type="button" class="seg${B.diff===d?' on':''}" data-bd="${d}">${d}</button>`).join('')}</div>
+      <p>${DDESC[B.diff]}</p><button type="button" class="btn go" id="bstart">Deal cards</button></div>`;
+  }else if(B.phase==='place'){
+    const n=placedCount(),nc=B.deals[0][n];
+    o=`<div class="box2"><div class="next">${nc?`<div class="pc${isRed(nc)?' red':''}">${esc(nc.slice(0,-1))}<span>${esc(nc.slice(-1))}</span></div>`:''}
+      <div style="text-align:left"><h2>Your next card</h2><p>Card ${n+1} of 25 · ${B.n} ${B.diff} bot${B.n>1?'s':''}</p></div></div>${gridHTML(B.grids[0],true,nc)}</div>
+      <div class="box2"><h2>Bots</h2>${miniGrids()}</div>`+quit;
+  }else if(B.phase==='bet'){
+    const g=B.grids[0],left=v=>POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length,all=B.myBets.every(Boolean);
+    o=`<div class="box2"><h2>Bet your chips</h2><p>Tap a chip, then a hand. Big chips on hands you think will win.</p><div class="blist">`+
+      [1,2,3,4,5,6,7,8,9,10].map(k=>{const v=B.myBets[k-1];return `<div class="brow"><b>${k}</b><span>${esc(evalHand(lineSlots(k).map(i=>g[i])))}</span><button type="button" class="bslot${v?' v'+v:''}" data-bk="${k-1}" aria-label="Hand ${k} chip">${v||''}</button></div>`}).join('')+
+      `</div></div><div class="tray">`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
+      Array.from({length:POOLV.filter(x=>x===v).length},(_,i)=>`<button type="button" class="chip v${v}${bPick===v&&i===0&&left(v)?' picked':''}" data-bv="${v}" ${i<left(v)?'':'disabled'}>${v}</button>`).join('')+'</div></div>').join('')+
+      `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?'Reveal winners':'Place all 10 chips'}</button></div>
+      <div class="box2"><h2>Your grid</h2>${gridHTML(g,false,null)}</div><div class="box2"><h2>Bots</h2>${miniGrids()}</div>`+quit;
+  }else{
+    const R=results(),P=B.n+1,top=Math.max(...R.pts),winners=R.pts.map((x,p)=>x===top?p:-1).filter(p=>p>=0);
+    const head=winners.length>1?'Tie: '+winners.map(pname).join(' & '):winners[0]===0?'You win!':pname(winners[0])+' wins';
+    o=`<div class="box2"><p class="big">${head}</p><div class="blist">`+[...Array(P).keys()].sort((a,b)=>R.pts[b]-R.pts[a]).map(p=>`<div class="brow"><span>${pname(p)}</span><b style="width:auto">${fmt(R.pts[p])} pts</b></div>`).join('')+
+      `</div></div><div class="row"><button type="button" class="btn go" id="bagain">Play again</button><button type="button" class="btn" id="bsetup">Change bots</button></div>
+      <div class="box2"><h2>Hand by hand</h2><div class="res">`+R.rows.map(rw=>`<div class="rcard"><h3><span>Hand ${rw.k+1}</span><em>${rw.best.map(pname).join(' & ')} +${fmt(rw.pot/rw.best.length)}</em></h3>`+
+        [...Array(P).keys()].map(p=>`<div class="${rw.best.includes(p)?'w':''}"><span>${pname(p)}: ${esc(evalHand(lineSlots(rw.k+1).map(i=>B.grids[p][i])))}</span><i>chip ${R.bets[p][rw.k]}</i></div>`).join('')+'</div>').join('')+'</div></div>';
+  }
+  botsEl.innerHTML=o;
+}
+modesEl.addEventListener('click',e=>{const b=e.target.closest('.mode');if(!b)return;mode=b.dataset.mode;try{localStorage.setItem('tbb-mode',mode)}catch(err){}renderBots();renderPlay()});
+botsEl.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.disabled)return;
+  if(t.dataset.bn){B.n=+t.dataset.bn;saveB();renderBots();return}
+  if(t.dataset.bd){B.diff=t.dataset.bd;saveB();renderBots();return}
+  if(t.id==='bstart'||t.id==='bagain'){t.disabled=true;t.textContent='Shuffling…';setTimeout(()=>{startBots();renderBots();window.scrollTo(0,0)},30);return}
+  if(t.id==='bsetup'){B.phase='setup';saveB();renderBots();return}
+  if(t.id==='bquit'){if(!bQuit){bQuit=true;renderBots();setTimeout(()=>{bQuit=false;renderBots()},3000);return}bQuit=false;B.phase='setup';saveB();renderBots();return}
+  if(t.dataset.bi!=null&&B.phase==='place'){const i=+t.dataset.bi,n=placedCount();if(B.grids[0][i]||n>=25)return;
+    B.grids[0][i]=B.deals[0][n];for(let b=1;b<=B.n;b++)botPlace(b,B.deals[b][n],n);
+    if(n+1>=25){B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1))}saveB();renderBots();return}
+  if(B.phase==='bet'){
+    if(t.dataset.bv){const v=+t.dataset.bv;bPick=bPick===v?null:v;renderBots();return}
+    if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0}else if(bPick){const left=POOLV.filter(x=>x===bPick).length-B.myBets.filter(x=>x===bPick).length;if(left>0){B.myBets[k]=bPick;bPick=null}}saveB();renderBots();return}
+    if(t.id==='breveal'&&B.myBets.every(Boolean)){B.phase='done';saveB();renderBots();window.scrollTo(0,0)}}
+});
+renderBots();
 
 // ---- tabs + hand rankings ----
 const HANDS=[
