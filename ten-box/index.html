@@ -64,18 +64,45 @@ h1{font-size:clamp(24px,7vw,34px);line-height:1.05;margin:4px 0 0;font-weight:80
 .btn.arm{background:var(--sel);color:#0f4f2b}
 .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .help{font-size:13px;opacity:.7;text-align:center;margin:0}
+.tabs{display:flex;gap:6px;background:rgba(0,0,0,.2);padding:5px;border-radius:999px;align-self:center;width:min(100%,360px)}
+.tab{flex:1;appearance:none;touch-action:manipulation;border:none;background:transparent;color:var(--ink);font:600 15px Rubik,sans-serif;min-height:44px;border-radius:999px;cursor:pointer}
+.tab.on{background:#fff;color:#0f4f2b}
+.pane{display:flex;flex-direction:column;gap:14px}
+.pane[hidden]{display:none}
+.hint{margin:0;text-align:center;font-size:14px;opacity:.85}
+.hands{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.hand{background:var(--felt);border-radius:14px;padding:10px 12px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:2px 10px;align-items:center}
+.hand .rk{grid-row:span 3;font:800 20px/1 Rubik,sans-serif;color:var(--mine);text-align:center}
+.hand h3{margin:0;font-size:17px;line-height:1.2}
+.hand p{margin:0;font-size:13px;opacity:.8;line-height:1.3}
+.cards{display:flex;gap:5px;margin-top:6px}
+.pc{width:clamp(40px,12vw,52px);aspect-ratio:5/7;background:#fff;border-radius:6px;box-shadow:0 2px 0 rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 clamp(15px,4.6vw,19px)/1.05 Georgia,'Times New Roman',serif;color:#151515}
+.pc.red{color:#d21f2b}
+.pc.dim{opacity:.4}
+.pc span{font-size:1.05em}
+.hand.top{outline:2px solid var(--mine)}
 button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
   <h1>Cross-Up</h1>
+  <nav class="tabs" role="tablist">
+    <button type="button" class="tab on" id="t-board" role="tab" aria-selected="true" data-tab="board">Board</button>
+    <button type="button" class="tab" id="t-hands" role="tab" aria-selected="false" data-tab="hands">Poker hands</button>
+  </nav>
+  <section class="pane" id="p-board">
   <div class="conn" id="conn" hidden></div>
   <div class="seats" id="seats"></div>
   <div class="table"><div class="grid" id="grid"></div></div>
   <div class="tray" id="tray"></div>
   <div class="totals" id="totals"></div>
   <div class="row"><button class="btn" id="reset" type="button">New game (keeps names)</button></div>
+  </section>
+  <section class="pane" id="p-hands" hidden>
+    <p class="hint">Worst at the top, best at the bottom. Bright cards make the hand.</p>
+    <ol class="hands" id="hands"></ol>
+  </section>
 </main>
 
 <!-- Firebase (only used when FIREBASE_CONFIG below is filled in) -->
@@ -186,6 +213,29 @@ tray.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch||ch.
   picked=picked===v?null:v;render()});
 totals.addEventListener('click',e=>{if(e.target.id==='show')setAt('reveal',true);if(e.target.id==='hide')setAt('reveal',null)});
 document.getElementById('reset').addEventListener('click',()=>{if(!armReset){armReset=true;render();setTimeout(()=>{armReset=false;render()},3000);return}armReset=false;wipe()});
+// ---- tabs + hand rankings ----
+const HANDS=[
+ ['High card','No matching cards — your highest card plays.','A♠ J♦ 8♣ 6♥ 2♠',[0]],
+ ['One pair','Two cards of the same rank.','K♥ K♣ 9♠ 7♦ 3♣',[0,1]],
+ ['Two pair','Two different pairs.','Q♠ Q♦ 5♥ 5♣ 9♠',[0,1,2,3]],
+ ['Three of a kind','Three cards of the same rank.','7♣ 7♥ 7♠ K♦ 2♣',[0,1,2]],
+ ['Straight','Five cards in a row, any suits.','5♦ 6♣ 7♥ 8♠ 9♦',[0,1,2,3,4]],
+ ['Flush','Five cards of the same suit, not in a row.','2♥ 6♥ 9♥ J♥ K♥',[0,1,2,3,4]],
+ ['Full house','Three of a kind plus a pair.','10♠ 10♥ 10♦ 4♣ 4♠',[0,1,2,3,4]],
+ ['Four of a kind','Four cards of the same rank.','9♣ 9♦ 9♥ 9♠ A♣',[0,1,2,3]],
+ ['Straight flush','Five in a row, all the same suit.','5♠ 6♠ 7♠ 8♠ 9♠',[0,1,2,3,4]],
+ ['Royal flush','10 through ace, all the same suit. The best hand.','10♥ J♥ Q♥ K♥ A♥',[0,1,2,3,4]]
+];
+document.getElementById('hands').innerHTML=HANDS.map((hd,i)=>{
+  const cards=hd[2].split(' ').map((c,j)=>{const s=c.slice(-1),rk=c.slice(0,-1),red=s==='♥'||s==='♦';
+    return `<div class="pc${red?' red':''}${hd[3].includes(j)?'':' dim'}" aria-label="${rk} of ${s}">${rk}<span>${s}</span></div>`}).join('');
+  return `<li class="hand${i===9?' top':''}"><span class="rk">${i+1}</span><h3>${hd[0]}</h3><p>${hd[1]}</p><div class="cards">${cards}</div></li>`}).join('');
+const showTab=t=>{const hands=t==='hands';
+  document.getElementById('p-board').hidden=hands;document.getElementById('p-hands').hidden=!hands;
+  document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)})};
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;
+  const t=b.dataset.tab;showTab(t);try{history.replaceState(null,'',t==='hands'?'#hands':location.pathname)}catch(err){}window.scrollTo(0,0)});
+showTab(location.hash==='#hands'?'hands':'board');
 render();
 }catch(err){conn.hidden=false;conn.textContent='Error: '+err.message;conn.className='conn off'}
 })();
