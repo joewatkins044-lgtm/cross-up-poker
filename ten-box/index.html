@@ -512,12 +512,13 @@ const HANDS=[
  ['Full house','Three of a kind plus a pair.','10♠ 10♥ 10♦ 4♣ 4♠',[0,1,2,3,4]],
  ['Four of a kind','Four cards of the same rank.','9♣ 9♦ 9♥ 9♠ A♣',[0,1,2,3]],
  ['Straight flush','Five in a row, all the same suit.','5♠ 6♠ 7♠ 8♠ 9♠',[0,1,2,3,4]],
- ['Royal flush','10 through ace, all the same suit. The best hand.','10♥ J♥ Q♥ K♥ A♥',[0,1,2,3,4]]
+ ['Royal flush','10 through ace, all the same suit.','10♥ J♥ Q♥ K♥ A♥',[0,1,2,3,4]],
+ ['Five of a kind','Five cards of the same rank — only possible with two decks. The best hand.','K♠ K♥ K♦ K♣ K♠',[0,1,2,3,4]]
 ];
 document.getElementById('hands').innerHTML=HANDS.map((hd,i)=>{
   const cards=hd[2].split(' ').map((c,j)=>{const s=c.slice(-1),rk=c.slice(0,-1),red=s==='♥'||s==='♦';
     return `<div class="pc${red?' red':''}${hd[3].includes(j)?'':' dim'}" aria-label="${rk} of ${s}">${rk}<span>${s}</span></div>`}).join('');
-  return `<li class="hand${i===9?' top':''}"><span class="rk">${i+1}</span><h3>${hd[0]}</h3><p>${hd[1]}</p><div class="cards">${cards}</div></li>`}).join('');
+  return `<li class="hand${i===HANDS.length-1?' top':''}"><span class="rk">${i+1}</span><h3>${hd[0]}</h3><p>${hd[1]}</p><div class="cards">${cards}</div></li>`}).join('');
 const TABS=['board','hands','rules','play'];
 const showTab=t=>{TABS.forEach(x=>{document.getElementById('p-'+x).hidden=x!==t});
   document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)})};
