@@ -280,7 +280,6 @@ grid.addEventListener('click',e=>{
   const b=e.target.closest('.box');
   if(b){const r=+b.dataset.r,c=+b.dataset.c;if(r!==seat||claim(c))return;
     if(cell(r,c)){setAt(`cells/r${r}/c${c}`,null);activeBox=null;render();return}
-    if(picked){place(r,c,picked);return}
     activeBox=activeBox&&activeBox.r===r&&activeBox.c===c?null:{r,c};render();return}
   const t=e.target.closest('.take');
   if(t&&!t.disabled){const c=+t.dataset.c;
@@ -289,8 +288,9 @@ grid.addEventListener('click',e=>{
     armTake=null;let pts=0;for(let r=0;r<ROWS;r++)pts+=cell(r,c);claimCol(c,{by:seat,pts});render()}
 });
 tray.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch||ch.disabled)return;const v=+ch.dataset.v;
-  if(activeBox&&left(seat,v)>0){place(activeBox.r,activeBox.c,v);return}
-  picked=picked===v?null:v;render()});
+  if(seat==null||left(seat,v)<=0)return;
+  if(activeBox){place(activeBox.r,activeBox.c,v);return}
+  for(let c=0;c<COLS;c++){if(!cell(seat,c)&&!claim(c)){place(seat,c,v);return}}});
 totals.addEventListener('click',e=>{if(e.target.id==='show')setAt('reveal',true);if(e.target.id==='hide')setAt('reveal',null)});
 document.getElementById('reset').addEventListener('click',()=>{if(!armReset){armReset=true;render();setTimeout(()=>{armReset=false;render()},3000);return}armReset=false;wipe()});
 // ---- online play: two shuffled decks, 25 cards per row ----
@@ -382,7 +382,7 @@ const POOLV=[3,3,3,3,2,2,2,1,1,1],DIFFS=['Easy','Medium','Hard','Insane'];
 const DDESC={Easy:'Places cards at random and bets at random.',Medium:'Goes for good hands but makes mistakes.',Hard:'Plays every card smart and bets on its best hands.',Insane:'Sees all 25 of its cards ahead of time and bets knowing who wins.'};
 let B=null;try{B=JSON.parse(localStorage.getItem('tbb-bots'))}catch(e){}
 if(!B||!B.phase)B={phase:'setup',n:1,diff:'Medium'};
-let bPick=null,bQuit=false;
+let bPick=null,bQuit=false,bSel=null;
 if(B.phase==='bet'&&B.botBets&&!B.botOrder){B.botOrder=B.botBets.map(bt=>[...Array(10).keys()].sort((x,y)=>bt[y]-bt[x]));B.shown=B.myBets.filter(Boolean).length}
 const saveB=()=>{try{localStorage.setItem('tbb-bots',JSON.stringify(B))}catch(e){}};
 const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
@@ -465,12 +465,12 @@ function renderBots(){
     const g=B.grids[0],left=v=>POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length,all=B.myBets.every(Boolean);
     const shownBet=(b,k)=>{const ord=B.botOrder[b-1];const pos=ord.indexOf(k);return pos>-1&&pos<B.shown?B.botBets[b-1][k]:0};
     let gr='<div></div>'+[1,2,3,4,5,6,7,8,9,10].map(k=>`<div class="hd">${k}</div>`).join('');
-    gr+='<div class="name mine">You</div>'+B.myBets.map((v,k)=>`<button type="button" class="box mine${v?' v'+v:''}" data-bk="${k}" aria-label="Hand ${k+1}${v?', chip '+v:', empty'}">${v||''}</button>`).join('');
+    gr+='<div class="name mine">You</div>'+B.myBets.map((v,k)=>`<button type="button" class="box mine${v?' v'+v:''}${bSel===k?' active':''}" data-bk="${k}" aria-label="Hand ${k+1}${v?', chip '+v:', empty'}">${v||''}</button>`).join('');
     for(let b=1;b<=B.n;b++){gr+=`<div class="name">Bot ${b}</div>`+[...Array(10).keys()].map(k=>{const v=shownBet(b,k);return `<div class="box${v?' v'+v:''}" style="display:grid;place-items:center">${v||''}</div>`}).join('')}
     o=`<div class="table"><div class="grid">${gr}</div></div>
       <div class="myhands"><h3>Your hands</h3><div class="mh">`+[1,2,3,4,5,6,7,8,9,10].map(k=>{const t=evalHand(lineSlots(k).map(i=>g[i]));return `<div><b>${k}</b><span>${esc(t)}</span></div>`}).join('')+`</div></div>
-      <div class="tray"><div class="note">Tap a chip, then a box in your row. The bots bet as you do.</div>`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
-      Array.from({length:POOLV.filter(x=>x===v).length},(_,i)=>`<button type="button" class="chip v${v}${bPick===v&&i===0&&left(v)?' picked':''}" data-bv="${v}" ${i<left(v)?'':'disabled'}>${v}</button>`).join('')+'</div></div>').join('')+
+      <div class="tray"><div class="note">Tap a chip to fill 1–10 in order, or tap a box first to choose. Tap a placed chip to take it back.</div>`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
+      Array.from({length:POOLV.filter(x=>x===v).length},(_,i)=>`<button type="button" class="chip v${v}" data-bv="${v}" ${i<left(v)?'':'disabled'}>${v}</button>`).join('')+'</div></div>').join('')+
       `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?'Reveal winners':'Place all 10 chips'}</button></div>`+quit;
   }else{
     const R=results(),P=B.n+1,top=Math.max(...R.pts),winners=R.pts.map((x,p)=>x===top?p:-1).filter(p=>p>=0);
@@ -493,8 +493,10 @@ botsEl.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.
     B.grids[0][i]=B.deals[0][n];for(let b=1;b<=B.n;b++)botPlace(b,B.deals[b][n],n);
     if(n+1>=25){B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1));B.botOrder=B.botBets.map(bt=>shuf([...Array(10).keys()]).sort((x,y)=>bt[y]-bt[x]));B.shown=0}saveB();renderBots();return}
   if(B.phase==='bet'){
-    if(t.dataset.bv){const v=+t.dataset.bv;bPick=bPick===v?null:v;renderBots();return}
-    if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0}else if(bPick){const left=POOLV.filter(x=>x===bPick).length-B.myBets.filter(x=>x===bPick).length;if(left>0){B.myBets[k]=bPick;bPick=null;B.shown=Math.min(10,(B.shown||0)+1)}}saveB();renderBots();return}
+    if(t.dataset.bv){const v=+t.dataset.bv,left=POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length;if(left<=0)return;
+      const k=bSel!=null&&!B.myBets[bSel]?bSel:B.myBets.findIndex(x=>!x);if(k<0)return;
+      B.myBets[k]=v;bSel=null;B.shown=Math.min(10,(B.shown||0)+1);saveB();renderBots();return}
+    if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0;bSel=null}else bSel=bSel===k?null:k;saveB();renderBots();return}
     if(t.id==='breveal'&&B.myBets.every(Boolean)){B.phase='done';saveB();renderBots();window.scrollTo(0,0)}}
 });
 renderBots();
