@@ -87,6 +87,30 @@ h1{font-size:clamp(24px,7vw,34px);line-height:1.05;margin:4px 0 0;font-weight:80
 .rules h3{margin:0 0 2px;font-size:17px;line-height:1.3}
 .rules p{margin:0;font-size:15px;line-height:1.4;opacity:.92}
 .rules .tip{margin-top:6px;font-size:13px;opacity:.75}
+.box2{background:var(--felt);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center}
+.box2 h2{margin:0;font-size:19px}
+.box2 p{margin:0;font-size:14px;opacity:.85}
+.next{display:flex;align-items:center;gap:14px;justify-content:center}
+.next .pc{width:64px;font-size:24px}
+.next .pc.empty{background:rgba(255,255,255,.15);box-shadow:none}
+.mygrid{display:grid;grid-template-columns:26px repeat(5,minmax(0,1fr));gap:5px;width:100%;max-width:400px}
+.mygrid .lb{font:700 14px Rubik,sans-serif;color:var(--mine);display:grid;place-items:center}
+.gs{appearance:none;touch-action:manipulation;border:2px dashed rgba(255,255,255,.35);background:rgba(255,255,255,.08);border-radius:7px;aspect-ratio:5/7;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 clamp(15px,4.8vw,22px)/1.05 Georgia,'Times New Roman',serif;color:#151515}
+.gs.f{background:#fff;border:none;box-shadow:0 2px 0 rgba(0,0,0,.25);cursor:default}
+.gs.red{color:#d21f2b}
+.gs:disabled:not(.f){cursor:default;opacity:.5}
+.others{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;width:100%}
+.oth{background:rgba(0,0,0,.15);border-radius:12px;padding:8px}
+.oth h3{margin:0 0 6px;font-size:14px}
+.ogrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+.ogrid div{aspect-ratio:5/7;border-radius:4px;background:rgba(255,255,255,.1);display:grid;place-items:center;font:700 11px/1 Georgia,serif;color:#151515}
+.ogrid div.f{background:#fff}.ogrid div.red{color:#d21f2b}
+.myhands{background:var(--felt);border-radius:14px;padding:10px 12px}
+.myhands h3{margin:0 0 6px;font-size:15px;text-align:center}
+.mh{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px}
+.mh div{display:flex;gap:8px;font-size:14px;align-items:baseline}
+.mh b{color:var(--mine);min-width:1.4em;text-align:right}
+.mh .so{opacity:.6}
 button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
 </style>
 </head>
@@ -95,13 +119,15 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
   <h1>Cross-Up</h1>
   <nav class="tabs" role="tablist">
     <button type="button" class="tab on" id="t-board" role="tab" aria-selected="true" data-tab="board">Board</button>
-    <button type="button" class="tab" id="t-hands" role="tab" aria-selected="false" data-tab="hands">Poker hands</button>
+    <button type="button" class="tab" id="t-hands" role="tab" aria-selected="false" data-tab="hands">Hands</button>
     <button type="button" class="tab" id="t-rules" role="tab" aria-selected="false" data-tab="rules">Rules</button>
+    <button type="button" class="tab" id="t-play" role="tab" aria-selected="false" data-tab="play">Play</button>
   </nav>
   <section class="pane" id="p-board">
   <div class="conn" id="conn" hidden></div>
   <div class="seats" id="seats"></div>
   <div class="table"><div class="grid" id="grid"></div></div>
+  <div class="myhands" id="myhands" hidden></div>
   <div class="tray" id="tray"></div>
   <div class="totals" id="totals"></div>
   <div class="row"><button class="btn" id="reset" type="button">New game</button></div>
@@ -109,6 +135,9 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
   <section class="pane" id="p-hands" hidden>
     <p class="hint">Worst at the top, best at the bottom. Bright cards make the hand.</p>
     <ol class="hands" id="hands"></ol>
+  </section>
+  <section class="pane" id="p-play" hidden>
+    <div id="play"></div>
   </section>
   <section class="pane" id="p-rules" hidden>
     <ol class="rules">
@@ -119,7 +148,7 @@ button:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
       <li><h3>Take</h3><p>Best poker hand wins every chip in that column — that player taps <b>Take</b> under it.</p></li>
       <li><h3>Win</h3><p>When all 10 are taken, tap <b>Reveal totals</b>. Most points wins.</p></li>
     </ol>
-    <p class="hint">Not sure which hand is better? Check the Poker hands tab.</p>
+    <p class="hint">Not sure which hand is better? Check the Hands tab.</p>
   </section>
 </main>
 
@@ -208,6 +237,7 @@ function render(){
     :'<div>Hidden from everyone</div><button class="btn" id="show" type="button">Reveal totals to all</button>');
   document.getElementById('reset').className='btn'+(armReset?' arm':'');
   document.getElementById('reset').textContent=armReset?'Tap again to clear the board':'New game';
+  renderPlay();
 }
 
 const place=(r,c,v)=>{setAt(`cells/r${r}/c${c}`,v);picked=null;activeBox=null;render()};
@@ -231,6 +261,75 @@ tray.addEventListener('click',e=>{const ch=e.target.closest('.chip');if(!ch||ch.
   picked=picked===v?null:v;render()});
 totals.addEventListener('click',e=>{if(e.target.id==='show')setAt('reveal',true);if(e.target.id==='hide')setAt('reveal',null)});
 document.getElementById('reset').addEventListener('click',()=>{if(!armReset){armReset=true;render();setTimeout(()=>{armReset=false;render()},3000);return}armReset=false;wipe()});
+// ---- online play: two shuffled decks, 25 cards per row ----
+const RANKS=['2','3','4','5','6','7','8','9','10','J','Q','K','A'],SUITS=['♠','♥','♦','♣'];
+const rv=c=>RANKS.indexOf(c.slice(0,-1))+2, sv=c=>c.slice(-1), isRed=c=>{const s=sv(c);return s==='♥'||s==='♦'};
+const shuffleDeal=()=>{const d=[];for(let k=0;k<2;k++)for(const s of SUITS)for(const rk of RANKS)d.push(rk+s);
+  const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
+  for(let i=d.length-1;i>0;i--){const j=rnd(i+1);[d[i],d[j]]=[d[j],d[i]]}
+  const deck={};for(let r=0;r<ROWS;r++)deck['r'+r]=d.slice(r*25,r*25+25).join(',');return deck};
+const play=()=>raw.play&&raw.play.deck?raw.play:null;
+const gridOf=r=>{const g=((play()||{}).grids||{})['r'+r]||{};const a=[];for(let i=0;i<25;i++)a.push(typeof g['s'+i]==='string'?g['s'+i]:null);return a};
+const nextCard=r=>{const p=play();if(!p)return null;const d=String(p.deck['r'+r]||'').split(',');const n=gridOf(r).filter(Boolean).length;return n<25?d[n]:null};
+// hand number k (1-10) -> 5 slot indexes; 1-5 = rows bottom to top, 6-10 = columns left to right
+const lineSlots=k=>k<=5?[0,1,2,3,4].map(c=>(5-k)*5+c):[0,1,2,3,4].map(rw=>rw*5+(k-6));
+const NAMES=['High card','Pair','Two pair','Three of a kind','Straight','Flush','Full house','Four of a kind','Straight flush','Royal flush','Five of a kind'];
+const evalHand=cards=>{
+  const cs=cards.filter(Boolean);if(!cs.length)return '—';
+  const cnt={};cs.forEach(c=>{const v=rv(c);cnt[v]=(cnt[v]||0)+1});const groups=Object.values(cnt).sort((a,b)=>b-a);
+  if(cs.length<5){const n=groups[0]===4?7:groups[0]===3?(groups[1]>=2?6:3):groups[0]===2?(groups[1]===2?2:1):0;return NAMES[n]+' so far'}
+  const vals=cs.map(rv).sort((a,b)=>a-b),flush=cs.every(c=>sv(c)===sv(cs[0]));
+  const uniq=[...new Set(vals)];let straight=false,high=vals[4];
+  if(uniq.length===5){if(vals[4]-vals[0]===4)straight=true;else if(vals.join()==='2,3,4,5,14'){straight=true;high=5}}
+  let n;
+  if(groups[0]===5)n=10;else if(straight&&flush)n=high===14&&vals[0]===10?9:8;else if(groups[0]===4)n=7;else if(groups[0]===3&&groups[1]===2)n=6;
+  else if(flush)n=5;else if(straight)n=4;else if(groups[0]===3)n=3;else if(groups[0]===2&&groups[1]===2)n=2;else if(groups[0]===2)n=1;else n=0;
+  return NAMES[n]};
+const cardHTML=(c,cls)=>c?`<div class="${cls} f${isRed(c)?' red':''}">${esc(c.slice(0,-1))}<span>${esc(c.slice(-1))}</span></div>`:`<div class="${cls}"></div>`;
+let armDeal=false,armStop=false;
+const playEl=document.getElementById('play'),mhEl=document.getElementById('myhands');
+function renderPlay(){
+  const p=play();
+  // hands summary on Board tab
+  if(p&&seat!=null){const g=gridOf(seat);
+    mhEl.hidden=false;mhEl.innerHTML=`<h3>${esc(label(seat))}'s hands</h3><div class="mh">`+
+      [1,2,3,4,5,6,7,8,9,10].map(k=>{const t=evalHand(lineSlots(k).map(i=>g[i]));const so=t.endsWith('so far')||t==='—';
+        return `<div><b>${k}</b><span class="${so?'so':''}">${esc(t)}</span></div>`}).join('')+'</div>';
+  }else{mhEl.hidden=true;mhEl.innerHTML=''}
+  // Play tab
+  let out='';
+  if(!p){
+    out=`<div class="box2"><h2>Play with the app</h2><p>Shuffles two decks together and deals 25 random cards to each row. Use this instead of real cards.</p>
+      <button type="button" class="btn${armDeal?' arm':''}" id="deal">${armDeal?'Tap again to deal':'Deal cards'}</button></div>`;
+  }else if(seat==null){
+    out='<div class="box2"><h2>Pick a row!</h2><p>Choose your row at the top of the Board tab first.</p></div>';
+  }else{
+    const g=gridOf(seat),nc=nextCard(seat),done=g.filter(Boolean).length;
+    out=`<div class="box2"><div class="next">${nc?`<div class="pc${isRed(nc)?' red':''}">${esc(nc.slice(0,-1))}<span>${esc(nc.slice(-1))}</span></div>`:'<div class="pc empty"></div>'}
+      <div style="text-align:left"><h2>${nc?'Your next card':'All 25 placed'}</h2><p>${nc?`Card ${done+1} of 25 — tap an open spot`:'Go to the Board tab to bet.'}</p></div></div>
+      <div class="mygrid"><div></div>${[6,7,8,9,10].map(k=>`<div class="lb">${k}</div>`).join('')}`;
+    for(let rw=0;rw<5;rw++){out+=`<div class="lb">${5-rw}</div>`;
+      for(let c=0;c<5;c++){const i=rw*5+c,cd=g[i];
+        out+=cd?`<button type="button" class="gs f${isRed(cd)?' red':''}" disabled>${esc(cd.slice(0,-1))}<span>${esc(cd.slice(-1))}</span></button>`
+               :`<button type="button" class="gs" data-i="${i}" ${nc?'':'disabled'} aria-label="Open spot"></button>`}}
+    out+='</div></div>';
+    const others=[0,1,2,3].filter(r=>r!==seat);
+    out+='<div class="box2"><h2>Everyone else</h2><div class="others">'+others.map(r=>{const og=gridOf(r);
+      return `<div class="oth"><h3>${esc(label(r))} · ${og.filter(Boolean).length}/25</h3><div class="ogrid">${og.map(c=>c?`<div class="f${isRed(c)?' red':''}">${esc(c)}</div>`:'<div></div>').join('')}</div></div>`}).join('')+'</div></div>';
+  }
+  if(p)out+=`<div class="row"><button type="button" class="btn${armDeal?' arm':''}" id="deal">${armDeal?'Tap again — new cards for everyone':'Deal new cards'}</button>
+    <button type="button" class="btn${armStop?' arm':''}" id="stop">${armStop?'Tap again to stop':'Stop app game'}</button></div>`;
+  playEl.innerHTML=out;
+}
+playEl.addEventListener('click',e=>{
+  const s=e.target.closest('.gs');
+  if(s&&!s.disabled&&seat!=null){const i=+s.dataset.i,nc=nextCard(seat);if(nc&&!gridOf(seat)[i])setAt(`play/grids/r${seat}/s${i}`,nc);return}
+  if(e.target.id==='deal'){if(!armDeal){armDeal=true;renderPlay();setTimeout(()=>{armDeal=false;renderPlay()},3000);return}
+    armDeal=false;setAt('play',{deck:shuffleDeal(),at:Date.now()});return}
+  if(e.target.id==='stop'){if(!armStop){armStop=true;renderPlay();setTimeout(()=>{armStop=false;renderPlay()},3000);return}
+    armStop=false;setAt('play',null)}
+});
+
 // ---- tabs + hand rankings ----
 const HANDS=[
  ['High card','No matching cards — your highest card plays.','A♠ J♦ 8♣ 6♥ 2♠',[0]],
@@ -248,7 +347,7 @@ document.getElementById('hands').innerHTML=HANDS.map((hd,i)=>{
   const cards=hd[2].split(' ').map((c,j)=>{const s=c.slice(-1),rk=c.slice(0,-1),red=s==='♥'||s==='♦';
     return `<div class="pc${red?' red':''}${hd[3].includes(j)?'':' dim'}" aria-label="${rk} of ${s}">${rk}<span>${s}</span></div>`}).join('');
   return `<li class="hand${i===9?' top':''}"><span class="rk">${i+1}</span><h3>${hd[0]}</h3><p>${hd[1]}</p><div class="cards">${cards}</div></li>`}).join('');
-const TABS=['board','hands','rules'];
+const TABS=['board','hands','rules','play'];
 const showTab=t=>{TABS.forEach(x=>{document.getElementById('p-'+x).hidden=x!==t});
   document.querySelectorAll('.tab').forEach(b=>{const on=b.dataset.tab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)})};
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;
