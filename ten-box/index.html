@@ -39,6 +39,7 @@ h1{font-size:clamp(24px,7vw,34px);line-height:1.05;margin:4px 0 0;font-weight:80
 .name:disabled{opacity:1;-webkit-text-fill-color:var(--ink)}
 .name.mine{border-color:var(--mine)}
 .name:focus{outline:none;border-color:var(--sel)}
+div.name{display:flex;align-items:center;overflow:hidden;white-space:nowrap}
 .box{appearance:none;touch-action:manipulation;border:none;padding:0;min-height:40px;border-radius:7px;background:var(--card);color:#1b1b1b;font:800 clamp(15px,4.5vw,20px)/1 Rubik,sans-serif;box-shadow:0 2px 0 rgba(0,0,0,.22);cursor:default}
 .box.mine{cursor:pointer;outline:2px solid rgba(255,200,61,.55);outline-offset:-2px}
 .box.active{outline:3px solid var(--sel);outline-offset:1px}
@@ -358,9 +359,6 @@ function renderPlay(){
         out+=cd?`<button type="button" class="gs f${isRed(cd)?' red':''}" disabled>${esc(cd.slice(0,-1))}<span>${esc(cd.slice(-1))}</span></button>`
                :`<button type="button" class="gs" data-i="${i}" ${nc?'':'disabled'} aria-label="Open spot"></button>`}}
     out+='</div></div>';
-    const others=[0,1,2,3].filter(r=>r!==seat);
-    out+='<div class="box2"><h2>Everyone else</h2><div class="others">'+others.map(r=>{const og=gridOf(r);
-      return `<div class="oth"><h3>${esc(label(r))} · ${og.filter(Boolean).length}/25</h3><div class="ogrid">${og.map(c=>c?`<div class="f${isRed(c)?' red':''}">${esc(c)}</div>`:'<div></div>').join('')}</div></div>`}).join('')+'</div></div>';
   }
   if(p)out+=`<div class="row"><button type="button" class="btn${armDeal?' arm':''}" id="deal">${armDeal?'Tap again — new cards for everyone':'Deal new cards'}</button>
     <button type="button" class="btn${armStop?' arm':''}" id="stop">${armStop?'Tap again to stop':'Stop app game'}</button></div>`;
@@ -385,6 +383,7 @@ const DDESC={Easy:'Places cards at random and bets at random.',Medium:'Goes for 
 let B=null;try{B=JSON.parse(localStorage.getItem('tbb-bots'))}catch(e){}
 if(!B||!B.phase)B={phase:'setup',n:1,diff:'Medium'};
 let bPick=null,bQuit=false;
+if(B.phase==='bet'&&B.botBets&&!B.botOrder){B.botOrder=B.botBets.map(bt=>[...Array(10).keys()].sort((x,y)=>bt[y]-bt[x]));B.shown=B.myBets.filter(Boolean).length}
 const saveB=()=>{try{localStorage.setItem('tbb-bots',JSON.stringify(B))}catch(e){}};
 const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -461,16 +460,18 @@ function renderBots(){
   }else if(B.phase==='place'){
     const n=placedCount(),nc=B.deals[0][n];
     o=`<div class="box2"><div class="next">${nc?`<div class="pc${isRed(nc)?' red':''}">${esc(nc.slice(0,-1))}<span>${esc(nc.slice(-1))}</span></div>`:''}
-      <div style="text-align:left"><h2>Your next card</h2><p>Card ${n+1} of 25 · ${B.n} ${B.diff} bot${B.n>1?'s':''}</p></div></div>${gridHTML(B.grids[0],true,nc)}</div>
-      <div class="box2"><h2>Bots</h2>${miniGrids()}</div>`+quit;
+      <div style="text-align:left"><h2>Your next card</h2><p>Card ${n+1} of 25 · ${B.n} ${B.diff} bot${B.n>1?'s':''}</p></div></div>${gridHTML(B.grids[0],true,nc)}</div>`+quit;
   }else if(B.phase==='bet'){
     const g=B.grids[0],left=v=>POOLV.filter(x=>x===v).length-B.myBets.filter(x=>x===v).length,all=B.myBets.every(Boolean);
-    o=`<div class="box2"><h2>Bet your chips</h2><p>Tap a chip, then a hand. Big chips on hands you think will win.</p><div class="blist">`+
-      [1,2,3,4,5,6,7,8,9,10].map(k=>{const v=B.myBets[k-1];return `<div class="brow"><b>${k}</b><span>${esc(evalHand(lineSlots(k).map(i=>g[i])))}</span><button type="button" class="bslot${v?' v'+v:''}" data-bk="${k-1}" aria-label="Hand ${k} chip">${v||''}</button></div>`}).join('')+
-      `</div></div><div class="tray">`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
+    const shownBet=(b,k)=>{const ord=B.botOrder[b-1];const pos=ord.indexOf(k);return pos>-1&&pos<B.shown?B.botBets[b-1][k]:0};
+    let gr='<div></div>'+[1,2,3,4,5,6,7,8,9,10].map(k=>`<div class="hd">${k}</div>`).join('');
+    gr+='<div class="name mine">You</div>'+B.myBets.map((v,k)=>`<button type="button" class="box mine${v?' v'+v:''}" data-bk="${k}" aria-label="Hand ${k+1}${v?', chip '+v:', empty'}">${v||''}</button>`).join('');
+    for(let b=1;b<=B.n;b++){gr+=`<div class="name">Bot ${b}</div>`+[...Array(10).keys()].map(k=>{const v=shownBet(b,k);return `<div class="box${v?' v'+v:''}" style="display:grid;place-items:center">${v||''}</div>`}).join('')}
+    o=`<div class="table"><div class="grid">${gr}</div></div>
+      <div class="myhands"><h3>Your hands</h3><div class="mh">`+[1,2,3,4,5,6,7,8,9,10].map(k=>{const t=evalHand(lineSlots(k).map(i=>g[i]));return `<div><b>${k}</b><span>${esc(t)}</span></div>`}).join('')+`</div></div>
+      <div class="tray"><div class="note">Tap a chip, then a box in your row. The bots bet as you do.</div>`+[3,2,1].map(v=>`<div class="group"><span class="lab">${v}s · ${left(v)} left</span><div class="chips">`+
       Array.from({length:POOLV.filter(x=>x===v).length},(_,i)=>`<button type="button" class="chip v${v}${bPick===v&&i===0&&left(v)?' picked':''}" data-bv="${v}" ${i<left(v)?'':'disabled'}>${v}</button>`).join('')+'</div></div>').join('')+
-      `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?'Reveal winners':'Place all 10 chips'}</button></div>
-      <div class="box2"><h2>Your grid</h2>${gridHTML(g,false,null)}</div><div class="box2"><h2>Bots</h2>${miniGrids()}</div>`+quit;
+      `</div><div class="row"><button type="button" class="btn go" id="breveal" ${all?'':'disabled'}>${all?'Reveal winners':'Place all 10 chips'}</button></div>`+quit;
   }else{
     const R=results(),P=B.n+1,top=Math.max(...R.pts),winners=R.pts.map((x,p)=>x===top?p:-1).filter(p=>p>=0);
     const head=winners.length>1?'Tie: '+winners.map(pname).join(' & '):winners[0]===0?'You win!':pname(winners[0])+' wins';
@@ -490,10 +491,10 @@ botsEl.addEventListener('click',e=>{const t=e.target.closest('button');if(!t||t.
   if(t.id==='bquit'){if(!bQuit){bQuit=true;renderBots();setTimeout(()=>{bQuit=false;renderBots()},3000);return}bQuit=false;B.phase='setup';saveB();renderBots();return}
   if(t.dataset.bi!=null&&B.phase==='place'){const i=+t.dataset.bi,n=placedCount();if(B.grids[0][i]||n>=25)return;
     B.grids[0][i]=B.deals[0][n];for(let b=1;b<=B.n;b++)botPlace(b,B.deals[b][n],n);
-    if(n+1>=25){B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1))}saveB();renderBots();return}
+    if(n+1>=25){B.phase='bet';B.botBets=[...Array(B.n).keys()].map(i=>botBet(i+1));B.botOrder=B.botBets.map(bt=>shuf([...Array(10).keys()]).sort((x,y)=>bt[y]-bt[x]));B.shown=0}saveB();renderBots();return}
   if(B.phase==='bet'){
     if(t.dataset.bv){const v=+t.dataset.bv;bPick=bPick===v?null:v;renderBots();return}
-    if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0}else if(bPick){const left=POOLV.filter(x=>x===bPick).length-B.myBets.filter(x=>x===bPick).length;if(left>0){B.myBets[k]=bPick;bPick=null}}saveB();renderBots();return}
+    if(t.dataset.bk!=null){const k=+t.dataset.bk;if(B.myBets[k]){B.myBets[k]=0}else if(bPick){const left=POOLV.filter(x=>x===bPick).length-B.myBets.filter(x=>x===bPick).length;if(left>0){B.myBets[k]=bPick;bPick=null;B.shown=Math.min(10,(B.shown||0)+1)}}saveB();renderBots();return}
     if(t.id==='breveal'&&B.myBets.every(Boolean)){B.phase='done';saveB();renderBots();window.scrollTo(0,0)}}
 });
 renderBots();
